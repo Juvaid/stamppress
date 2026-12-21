@@ -18,15 +18,11 @@ function hexToRgb(hex) {
 }
 
 /**
- * Generates a starter PDF document (blank or crisp ready-to-stamp template).
+ * Generates clean template background geometry only.
+ * All visible text is loaded as real editable overlays via getTemplateInitialOverlays().
  */
 export async function createTemplatePdf(templateId = 'letterhead') {
   const pdfDoc = await PDFDocument.create();
-  const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const timesBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
-  const times = await pdfDoc.embedFont(StandardFonts.TimesRoman);
-
   const { width, height } = templateId === 'letter' ? PAGE_SIZES.LETTER : PAGE_SIZES.A4;
   const page = pdfDoc.addPage([width, height]);
 
@@ -35,115 +31,120 @@ export async function createTemplatePdf(templateId = 'letterhead') {
   }
 
   if (templateId === 'invoice') {
-    // Top accent bar
-    page.drawRectangle({ x: 0, y: height - 10, width, height: 10, color: rgb(0.78, 0.12, 0.12) });
-
-    page.drawText('INVOICE', { x: 48, y: height - 72, size: 28, font: helveticaBold, color: rgb(0.07, 0.09, 0.15) });
-    page.drawText('#INV-2026-0142', { x: 48, y: height - 92, size: 11, font: helvetica, color: rgb(0.4, 0.45, 0.53) });
-
-    page.drawText('Issued: 21 Dec 2026', { x: width - 190, y: height - 64, size: 10, font: helvetica, color: rgb(0.25, 0.3, 0.38) });
-    page.drawText('Due: 05 Jan 2027', { x: width - 190, y: height - 80, size: 10, font: helveticaBold, color: rgb(0.07, 0.09, 0.15) });
-
-    page.drawLine({ start: { x: 48, y: height - 118 }, end: { x: width - 48, y: height - 118 }, thickness: 1, color: rgb(0.88, 0.9, 0.93) });
-
-    page.drawText('BILLED TO', { x: 48, y: height - 148, size: 8.5, font: helveticaBold, color: rgb(0.45, 0.5, 0.58) });
-    page.drawText('Client Company Name', { x: 48, y: height - 166, size: 12, font: helveticaBold, color: rgb(0.07, 0.09, 0.15) });
-    page.drawText('123 Business Park, Sector 4', { x: 48, y: height - 182, size: 10, font: helvetica, color: rgb(0.35, 0.4, 0.48) });
-
-    // Table header
+    // Cobalt top bar
+    page.drawRectangle({ x: 0, y: height - 10, width, height: 10, color: rgb(0.15, 0.39, 0.92) });
+    // Divider under header
+    page.drawLine({ start: { x: 48, y: height - 118 }, end: { x: width - 48, y: height - 118 }, thickness: 1, color: rgb(0.88, 0.9, 0.94) });
+    // Table header tint
     const tableY = height - 245;
-    page.drawRectangle({ x: 48, y: tableY - 8, width: width - 96, height: 28, color: rgb(0.95, 0.96, 0.98) });
-    page.drawText('DESCRIPTION', { x: 60, y: tableY + 2, size: 8.5, font: helveticaBold, color: rgb(0.3, 0.35, 0.42) });
-    page.drawText('QTY', { x: width - 210, y: tableY + 2, size: 8.5, font: helveticaBold, color: rgb(0.3, 0.35, 0.42) });
-    page.drawText('AMOUNT', { x: width - 120, y: tableY + 2, size: 8.5, font: helveticaBold, color: rgb(0.3, 0.35, 0.42) });
-
-    const rows = [
-      ['Design & Brand Identity Package', '1', '$2,400.00'],
-      ['Production File Preparation', '2', '$600.00'],
-      ['Custom Stamp & Asset Delivery', '1', '$350.00'],
-    ];
-
-    rows.forEach((row, idx) => {
+    page.drawRectangle({ x: 48, y: tableY - 8, width: width - 96, height: 28, color: rgb(0.95, 0.97, 1) });
+    // Row rules
+    [0, 1, 2].forEach((idx) => {
       const y = tableY - 38 - idx * 34;
-      page.drawText(row[0], { x: 60, y, size: 10.5, font: helvetica, color: rgb(0.15, 0.18, 0.24) });
-      page.drawText(row[1], { x: width - 205, y, size: 10.5, font: helvetica, color: rgb(0.15, 0.18, 0.24) });
-      page.drawText(row[2], { x: width - 120, y, size: 10.5, font: helveticaBold, color: rgb(0.07, 0.09, 0.15) });
-      page.drawLine({ start: { x: 48, y: y - 14 }, end: { x: width - 48, y: y - 14 }, thickness: 0.75, color: rgb(0.92, 0.93, 0.95) });
+      page.drawLine({ start: { x: 48, y: y - 14 }, end: { x: width - 48, y: y - 14 }, thickness: 0.75, color: rgb(0.91, 0.93, 0.96) });
     });
-
-    const totalY = tableY - 170;
-    page.drawText('TOTAL DUE', { x: width - 230, y: totalY, size: 10, font: helveticaBold, color: rgb(0.4, 0.45, 0.53) });
-    page.drawText('$3,350.00', { x: width - 135, y: totalY - 2, size: 16, font: helveticaBold, color: rgb(0.07, 0.09, 0.15) });
-
-    page.drawText('Authorized Signature & Stamp', { x: 48, y: 120, size: 9, font: helveticaBold, color: rgb(0.45, 0.5, 0.58) });
-    page.drawLine({ start: { x: 48, y: 135 }, end: { x: 240, y: 135 }, thickness: 1, color: rgb(0.75, 0.78, 0.82) });
+    // Total divider
+    page.drawLine({ start: { x: width - 250, y: tableY - 148 }, end: { x: width - 48, y: tableY - 148 }, thickness: 1.2, color: rgb(0.15, 0.39, 0.92) });
+    // Signature line
+    page.drawLine({ start: { x: 48, y: 135 }, end: { x: 240, y: 135 }, thickness: 1, color: rgb(0.76, 0.8, 0.86) });
     return await pdfDoc.save();
   }
 
   if (templateId === 'certificate') {
-    page.drawRectangle({ x: 28, y: 28, width: width - 56, height: height - 56, borderColor: rgb(0.12, 0.23, 0.54), borderWidth: 3 });
-    page.drawRectangle({ x: 38, y: 38, width: width - 76, height: height - 76, borderColor: rgb(0.75, 0.55, 0.2), borderWidth: 1 });
-
-    const title = 'CERTIFICATE OF APPROVAL';
-    const tw = timesBold.widthOfTextAtSize(title, 26);
-    page.drawText(title, { x: (width - tw) / 2, y: height - 180, size: 26, font: timesBold, color: rgb(0.12, 0.23, 0.54) });
-
-    const sub = 'This document certifies that the accompanying work has been reviewed and approved.';
-    const sw = times.widthOfTextAtSize(sub, 12.5);
-    page.drawText(sub, { x: (width - sw) / 2, y: height - 240, size: 12.5, font: times, color: rgb(0.3, 0.34, 0.4) });
-
-    page.drawLine({ start: { x: 110, y: height - 340 }, end: { x: width - 110, y: height - 340 }, thickness: 1, color: rgb(0.7, 0.74, 0.8) });
-    const rec = 'Recipient / Project Name';
-    const rw = times.widthOfTextAtSize(rec, 11);
-    page.drawText(rec, { x: (width - rw) / 2, y: height - 360, size: 11, font: times, color: rgb(0.5, 0.54, 0.6) });
-
-    page.drawLine({ start: { x: 80, y: 150 }, end: { x: 230, y: 150 }, thickness: 1, color: rgb(0.6, 0.64, 0.7) });
-    page.drawText('Authorized Signature', { x: 100, y: 132, size: 10, font: helvetica, color: rgb(0.4, 0.44, 0.5) });
-
-    page.drawLine({ start: { x: width - 230, y: 150 }, end: { x: width - 80, y: 150 }, thickness: 1, color: rgb(0.6, 0.64, 0.7) });
-    page.drawText('Date & Official Seal', { x: width - 205, y: 132, size: 10, font: helvetica, color: rgb(0.4, 0.44, 0.5) });
+    page.drawRectangle({ x: 28, y: 28, width: width - 56, height: height - 56, borderColor: rgb(0.15, 0.39, 0.92), borderWidth: 3 });
+    page.drawRectangle({ x: 38, y: 38, width: width - 76, height: height - 76, borderColor: rgb(0.58, 0.7, 0.95), borderWidth: 1 });
+    page.drawLine({ start: { x: 110, y: height - 340 }, end: { x: width - 110, y: height - 340 }, thickness: 1, color: rgb(0.7, 0.75, 0.84) });
+    page.drawLine({ start: { x: 80, y: 150 }, end: { x: 230, y: 150 }, thickness: 1, color: rgb(0.62, 0.68, 0.78) });
+    page.drawLine({ start: { x: width - 230, y: 150 }, end: { x: width - 80, y: 150 }, thickness: 1, color: rgb(0.62, 0.68, 0.78) });
     return await pdfDoc.save();
   }
 
-  // Default: Clean Letterhead ready to stamp
-  page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: rgb(0.07, 0.09, 0.15) });
-  page.drawText('DOCUMENT TITLE', { x: 56, y: height - 76, size: 22, font: helveticaBold, color: rgb(0.07, 0.09, 0.15) });
-  page.drawText('Ready for custom stamps, images, logos, and signatures.', {
-    x: 56,
-    y: height - 98,
-    size: 11,
-    font: helvetica,
-    color: rgb(0.42, 0.46, 0.52),
-  });
-  page.drawLine({ start: { x: 56, y: height - 118 }, end: { x: width - 56, y: height - 118 }, thickness: 1, color: rgb(0.88, 0.9, 0.92) });
-
-  page.drawText('Drop any PDF, image, or custom stamp right onto this sheet.', {
-    x: 56,
-    y: height - 165,
-    size: 11.5,
-    font: helvetica,
-    color: rgb(0.24, 0.28, 0.34),
-  });
-
-  // Subtle dashed placeholder area for stamp/signature
+  // Default: Ready-to-Stamp Sheet (clean layout geometry)
+  page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: rgb(0.15, 0.39, 0.92) });
+  page.drawLine({ start: { x: 56, y: height - 118 }, end: { x: width - 56, y: height - 118 }, thickness: 1, color: rgb(0.88, 0.9, 0.94) });
   page.drawRectangle({
     x: 56,
     y: 90,
     width: 210,
     height: 90,
-    borderColor: rgb(0.82, 0.85, 0.89),
+    borderColor: rgb(0.78, 0.82, 0.89),
     borderWidth: 1,
     borderDashArray: [4, 4],
   });
-  page.drawText('Signature / Stamp Area', {
-    x: 98,
-    y: 132,
-    size: 9.5,
-    font: helvetica,
-    color: rgb(0.6, 0.64, 0.7),
-  });
 
   return await pdfDoc.save();
+}
+
+/**
+ * Returns real editable text overlays for built-in templates so users can
+ * double-click and edit every heading, date, client name, line item, and price.
+ */
+export function getTemplateInitialOverlays(templateId) {
+  const makeText = (id, text, x, y, width, fontSizeRatio, opts = {}) => ({
+    id,
+    type: 'text',
+    label: text.split('\n')[0].slice(0, 22),
+    text,
+    color: opts.color || '#111827',
+    bold: opts.bold ?? false,
+    align: opts.align || 'left',
+    fontSizeRatio,
+    pageIndex: 0,
+    x,
+    y,
+    width,
+    height: 0.05,
+    rotation: 0,
+    opacity: 1,
+    blendMode: 'normal',
+  });
+
+  if (templateId === 'invoice') {
+    return [
+      makeText('tpl-inv-title', 'INVOICE', 0.25, 0.075, 0.34, 0.044, { bold: true }),
+      makeText('tpl-inv-num', '#INV-2026-0142', 0.25, 0.11, 0.34, 0.019, { color: '#64748b' }),
+      makeText('tpl-inv-date', 'Issued: 21 Dec 2026\nDue: 05 Jan 2027', 0.78, 0.088, 0.28, 0.018, { align: 'right', color: '#334155' }),
+      makeText('tpl-inv-bill-lbl', 'BILLED TO', 0.25, 0.172, 0.34, 0.015, { bold: true, color: '#64748b' }),
+      makeText('tpl-inv-client', 'Client Company Name\n123 Business Park, Sector 4', 0.31, 0.21, 0.46, 0.02, { color: '#1e293b' }),
+      makeText('tpl-inv-th1', 'DESCRIPTION', 0.26, 0.28, 0.32, 0.014, { bold: true, color: '#475569' }),
+      makeText('tpl-inv-th2', 'QTY', 0.67, 0.28, 0.1, 0.014, { bold: true, color: '#475569', align: 'center' }),
+      makeText('tpl-inv-th3', 'AMOUNT', 0.84, 0.28, 0.16, 0.014, { bold: true, color: '#475569', align: 'right' }),
+      makeText('tpl-inv-r1a', 'Design & Brand Identity Package', 0.31, 0.328, 0.42, 0.018, { color: '#1e293b' }),
+      makeText('tpl-inv-r1b', '1', 0.67, 0.328, 0.08, 0.018, { align: 'center', color: '#334155' }),
+      makeText('tpl-inv-r1c', '$2,400.00', 0.84, 0.328, 0.16, 0.018, { align: 'right', bold: true }),
+      makeText('tpl-inv-r2a', 'Production File Preparation', 0.31, 0.369, 0.42, 0.018, { color: '#1e293b' }),
+      makeText('tpl-inv-r2b', '2', 0.67, 0.369, 0.08, 0.018, { align: 'center', color: '#334155' }),
+      makeText('tpl-inv-r2c', '$600.00', 0.84, 0.369, 0.16, 0.018, { align: 'right', bold: true }),
+      makeText('tpl-inv-r3a', 'Custom Stamp & Asset Delivery', 0.31, 0.409, 0.42, 0.018, { color: '#1e293b' }),
+      makeText('tpl-inv-r3b', '1', 0.67, 0.409, 0.08, 0.018, { align: 'center', color: '#334155' }),
+      makeText('tpl-inv-r3c', '$350.00', 0.84, 0.409, 0.16, 0.018, { align: 'right', bold: true }),
+      makeText('tpl-inv-tot-lbl', 'TOTAL DUE', 0.66, 0.492, 0.18, 0.017, { bold: true, color: '#64748b', align: 'right' }),
+      makeText('tpl-inv-tot-val', '$3,350.00', 0.84, 0.492, 0.18, 0.028, { bold: true, color: '#1d4ed8', align: 'right' }),
+      makeText('tpl-inv-sig', 'Authorized Signature & Stamp', 0.24, 0.858, 0.32, 0.015, { bold: true, color: '#64748b' }),
+    ];
+  }
+
+  if (templateId === 'certificate') {
+    return [
+      makeText('tpl-cert-title', 'CERTIFICATE OF APPROVAL', 0.5, 0.21, 0.78, 0.04, { bold: true, color: '#1e3a8a', align: 'center' }),
+      makeText('tpl-cert-sub', 'This certifies that the work below has been reviewed and approved.', 0.5, 0.285, 0.72, 0.02, { color: '#475569', align: 'center' }),
+      makeText('tpl-cert-name', 'Recipient or Project Name', 0.5, 0.382, 0.6, 0.028, { bold: true, color: '#0f172a', align: 'center' }),
+      makeText('tpl-cert-note', 'Double-click any text to edit before stamping or signing.', 0.5, 0.43, 0.6, 0.017, { color: '#64748b', align: 'center' }),
+      makeText('tpl-cert-sig', 'Authorized Signature', 0.26, 0.842, 0.28, 0.017, { color: '#475569', align: 'center' }),
+      makeText('tpl-cert-date', 'Date & Official Seal', 0.74, 0.842, 0.28, 0.017, { color: '#475569', align: 'center' }),
+    ];
+  }
+
+  if (templateId === 'letterhead') {
+    return [
+      makeText('tpl-lh-title', 'DOCUMENT TITLE', 0.38, 0.082, 0.58, 0.036, { bold: true }),
+      makeText('tpl-lh-sub', 'Double-click any line to edit this text directly on the page.', 0.42, 0.116, 0.66, 0.018, { color: '#64748b' }),
+      makeText('tpl-lh-body', 'Write your note, summary, or agreement here.\nThen drop your stamp, logo, or signature in the box below.', 0.45, 0.205, 0.72, 0.019, { color: '#334155' }),
+      makeText('tpl-lh-box', 'Stamp or Signature', 0.27, 0.838, 0.28, 0.015, { color: '#94a3b8', align: 'center' }),
+    ];
+  }
+
+  return [];
 }
 
 /**
@@ -181,7 +182,7 @@ export async function renderPdfPageToCanvas(pdfBytes, pageIndex, canvas, scale =
 }
 
 /**
- * Renders a single PDF page to a small thumbnail data URL.
+ * Renders all PDF pages to thumbnail data URLs.
  */
 export async function renderAllThumbnails(pdfBytes, thumbScale = 0.25) {
   const dataCopy = new Uint8Array(pdfBytes);
@@ -204,9 +205,6 @@ export async function renderAllThumbnails(pdfBytes, thumbScale = 0.25) {
   return thumbs;
 }
 
-/**
- * Appends another PDF's pages onto basePdfBytes.
- */
 export async function appendPdfBytes(basePdfBytes, extraPdfBytes) {
   const baseDoc = await PDFDocument.load(basePdfBytes);
   const extraDoc = await PDFDocument.load(extraPdfBytes);
@@ -215,18 +213,12 @@ export async function appendPdfBytes(basePdfBytes, extraPdfBytes) {
   return await baseDoc.save();
 }
 
-/**
- * Appends a blank page matching the previous page size (or A4).
- */
 export async function appendBlankPage(pdfBytes, width = PAGE_SIZES.A4.width, height = PAGE_SIZES.A4.height) {
   const doc = await PDFDocument.load(pdfBytes);
   doc.addPage([width, height]);
   return await doc.save();
 }
 
-/**
- * Appends an image as a new PDF page fitted cleanly inside A4.
- */
 export async function appendImageAsPage(pdfBytes, dataUrl) {
   const doc = await PDFDocument.load(pdfBytes);
   const isPng = dataUrl.startsWith('data:image/png');
@@ -253,9 +245,6 @@ export async function appendImageAsPage(pdfBytes, dataUrl) {
   return await doc.save();
 }
 
-/**
- * Rotates a page by deltaDeg (typically +90 or -90).
- */
 export async function rotatePdfPage(pdfBytes, pageIndex, deltaDeg = 90) {
   const doc = await PDFDocument.load(pdfBytes);
   const page = doc.getPage(pageIndex);
@@ -264,9 +253,6 @@ export async function rotatePdfPage(pdfBytes, pageIndex, deltaDeg = 90) {
   return await doc.save();
 }
 
-/**
- * Rebuilds PDF with pages in newOrderIndices (supports reorder, duplicate, delete).
- */
 export async function rebuildPdfPages(pdfBytes, orderIndices) {
   const src = await PDFDocument.load(pdfBytes);
   const dst = await PDFDocument.create();
@@ -275,9 +261,6 @@ export async function rebuildPdfPages(pdfBytes, orderIndices) {
   return await dst.save();
 }
 
-/**
- * Rasterizes any non-PNG/JPG data URL to PNG bytes using an offscreen canvas.
- */
 async function ensurePngDataUrl(dataUrl) {
   if (dataUrl.startsWith('data:image/png')) return dataUrl;
   return new Promise((resolve, reject) => {
@@ -294,17 +277,6 @@ async function ensurePngDataUrl(dataUrl) {
   });
 }
 
-/**
- * Flattens all overlay items (stamps, imported images, signatures, text)
- * onto the PDF pages accurately around each item's center point.
- *
- * Overlay coordinates are normalized (0..1) relative to page width & height:
- *   x: center X in 0..1 from left
- *   y: center Y in 0..1 from top
- *   width: fraction of page width (0..1)
- *   height: fraction of page height (0..1)
- *   rotation: clockwise degrees (CSS convention)
- */
 export async function exportMergedPdf(pdfBytes, overlays, options = {}) {
   const { onlyPageIndex = null } = options;
   const doc = await PDFDocument.load(pdfBytes);
@@ -323,22 +295,24 @@ export async function exportMergedPdf(pdfBytes, overlays, options = {}) {
     const drawW = item.width * pageW;
     const drawH = item.height * pageH;
     const cx = item.x * pageW;
-    const cy = pageH - item.y * pageH; // flip Y from top-down to PDF bottom-up
-    const angleDeg = -(item.rotation || 0); // PDF rotation is counter-clockwise
+    const cy = pageH - item.y * pageH;
+    const angleDeg = -(item.rotation || 0);
     const rad = (angleDeg * Math.PI) / 180;
     const opacity = item.opacity ?? 1;
 
     if (item.type === 'text') {
       const font = item.bold ? helveticaBold : helvetica;
-      const fontSize = Math.max(8, (item.fontSizeRatio || 0.03) * pageW);
+      const fontSize = Math.max(7, (item.fontSizeRatio || 0.028) * pageW);
       const lines = (item.text || '').split('\n');
       const lineHeight = fontSize * 1.25;
       const totalH = lines.length * lineHeight;
+      const align = item.align || 'center';
 
       lines.forEach((line, idx) => {
         const lineW = font.widthOfTextAtSize(line, fontSize);
-        // Offset relative to center of text block
-        const localX = -lineW / 2;
+        let localX = -lineW / 2;
+        if (align === 'left') localX = -drawW / 2 + 4;
+        else if (align === 'right') localX = drawW / 2 - lineW - 4;
         const localY = totalH / 2 - (idx + 0.82) * lineHeight;
         const rotX = localX * Math.cos(rad) - localY * Math.sin(rad);
         const rotY = localX * Math.sin(rad) + localY * Math.cos(rad);
@@ -361,7 +335,6 @@ export async function exportMergedPdf(pdfBytes, overlays, options = {}) {
         imageCache.set(item.dataUrl, embedded);
       }
 
-      // Compute bottom-left corner so image rotates around (cx, cy)
       const localX = -drawW / 2;
       const localY = -drawH / 2;
       const rotX = localX * Math.cos(rad) - localY * Math.sin(rad);

@@ -42,6 +42,7 @@ import {
   createTemplatePdf,
   exportMergedPdf,
   getPdfPageInfo,
+  getTemplateInitialOverlays,
   rebuildPdfPages,
   renderAllThumbnails,
   renderPdfPageToCanvas,
@@ -74,7 +75,7 @@ function StampPressLogo() {
       <circle cx="32" cy="18.5" r="6" fill="#FFFFFF" />
       <path d="M27.5 23.5H36.5L39 32.5H25L27.5 23.5Z" fill="#FFFFFF" />
       <rect x="17" y="31.5" width="30" height="7" rx="3" fill="#FFFFFF" />
-      <rect x="15" y="42.5" width="34" height="4.5" rx="2.25" fill="#FCA5A5" />
+      <rect x="15" y="42.5" width="34" height="4.5" rx="2.25" fill="#93C5FD" />
       <rect x="19" y="49.5" width="26" height="2.8" rx="1.4" fill="rgba(255,255,255,0.62)" />
     </svg>
   );
@@ -120,7 +121,7 @@ function TemplateMiniSvg({ id }) {
     return (
       <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
         <rect width="120" height="156" rx="4" fill="#FFFFFF" />
-        <rect width="120" height="5" fill="#C81E1E" />
+        <rect width="120" height="5" fill="#2563EB" />
         <rect x="12" y="18" width="42" height="8" rx="2" fill="#111827" />
         <rect x="12" y="30" width="28" height="3.5" rx="1.5" fill="#9CA3AF" />
         <rect x="78" y="20" width="30" height="3.5" rx="1.5" fill="#6B7280" />
@@ -141,12 +142,12 @@ function TemplateMiniSvg({ id }) {
     return (
       <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
         <rect width="120" height="156" rx="4" fill="#FFFFFF" />
-        <rect x="7" y="7" width="106" height="142" stroke="#1E3A8A" strokeWidth="2.2" />
-        <rect x="11" y="11" width="98" height="134" stroke="#B45309" strokeWidth="0.8" />
+        <rect x="7" y="7" width="106" height="142" stroke="#2563EB" strokeWidth="2.2" />
+        <rect x="11" y="11" width="98" height="134" stroke="#93C5FD" strokeWidth="0.8" />
         <rect x="26" y="34" width="68" height="7" rx="2" fill="#1E3A8A" />
         <rect x="34" y="48" width="52" height="3.5" rx="1.5" fill="#9CA3AF" />
         <line x1="24" y1="84" x2="96" y2="84" stroke="#CBD5E1" />
-        <circle cx="84" cy="116" r="10" stroke="#C81E1E" strokeWidth="1.8" strokeDasharray="3 2" />
+        <circle cx="84" cy="116" r="10" stroke="#2563EB" strokeWidth="1.8" strokeDasharray="3 2" />
         <line x1="22" y1="122" x2="52" y2="122" stroke="#9CA3AF" />
       </svg>
     );
@@ -155,7 +156,7 @@ function TemplateMiniSvg({ id }) {
     return (
       <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
         <rect width="120" height="156" rx="4" fill="#FFFFFF" />
-        <rect width="120" height="4" fill="#111827" />
+        <rect width="120" height="4" fill="#2563EB" />
         <rect x="14" y="18" width="54" height="7" rx="2" fill="#111827" />
         <rect x="14" y="30" width="76" height="3.5" rx="1.5" fill="#9CA3AF" />
         <line x1="14" y1="42" x2="106" y2="42" stroke="#E5E7EB" />
@@ -325,13 +326,13 @@ export default function App() {
   }, [rawImportUrl, knockoutWhite, knockoutThreshold]);
 
   // Load a PDF document into the editor
-  const loadPdfDocument = useCallback(async (bytes, title, resetOverlays = true) => {
+  const loadPdfDocument = useCallback(async (bytes, title, resetOverlays = true, initialOverlays = []) => {
     const info = await getPdfPageInfo(bytes);
     setPdfBytes(bytes);
     setPageInfos(info.pages);
     if (title) setDocTitle(stripPdfExt(title));
     if (resetOverlays) {
-      setOverlays([]);
+      setOverlays(initialOverlays);
       setHistory([]);
       setFuture([]);
       setSelectedId(null);
@@ -344,8 +345,9 @@ export default function App() {
   const handleStartTemplate = useCallback(
     async (templateId, label) => {
       const bytes = await createTemplatePdf(templateId);
-      await loadPdfDocument(bytes, label || templateId, true);
-      toast(`Created ${label || templateId}`);
+      const initialOverlays = getTemplateInitialOverlays(templateId);
+      await loadPdfDocument(bytes, label || templateId, true, initialOverlays);
+      toast(`Opened editable ${label || templateId}`);
     },
     [loadPdfDocument, toast]
   );
@@ -1082,25 +1084,52 @@ export default function App() {
         </header>
 
         <main className="landing-main">
-          <div className="landing-hero">
-            <span className="landing-eyebrow">PDF Stamp Importer &amp; Merge Studio</span>
-            <h1>Stamp, sign, crop &amp; merge PDFs right in your browser.</h1>
-            <p className="landing-sub">
-              Import custom stamps with automatic white-background removal, design crisp seals,
-              draw signatures, crop overlays, and export flattened PDFs — nothing ever leaves your device.
-            </p>
+          <div className="landing-hero-split">
+            <div className="landing-hero-copy">
+              <span className="landing-eyebrow">Private browser-based PDF tool</span>
+              <h1>Stamp, sign, and finish PDFs in seconds.</h1>
+              <p className="landing-sub">
+                Open any PDF or start with an editable template. Add stamps, signatures, or text,
+                crop images, combine pages, and download — nothing ever leaves your device.
+              </p>
 
-            <button
-              type="button"
-              className="landing-dropzone"
-              onClick={() => openPdfInputRef.current?.click()}
-            >
-              <span className="landing-drop-icon">
-                <Upload size={24} />
-              </span>
-              <span className="landing-drop-title">Open a PDF to get started</span>
-              <span className="landing-drop-hint">Click to browse or drag &amp; drop any PDF file here</span>
-            </button>
+              <div className="landing-cta-row">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  onClick={() => openPdfInputRef.current?.click()}
+                >
+                  <Upload size={16} /> Open a PDF
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-lg"
+                  onClick={() => handleStartTemplate('invoice', 'Invoice')}
+                >
+                  <FilePlus2 size={16} /> Start with an Invoice
+                </button>
+              </div>
+
+              <div className="landing-trust-line">
+                <span>Drag &amp; drop supported</span>
+                <span>•</span>
+                <span>No account required</span>
+                <span>•</span>
+                <span>Free to export</span>
+              </div>
+            </div>
+
+            <div className="landing-hero-media">
+              <img
+                src="./hero-desk.jpg"
+                alt="Clean white paper sheets beside a cobalt fountain pen and minimalist wood stamp on a stone desk"
+                className="landing-hero-img"
+              />
+              <div className="landing-hero-badge">
+                <ShieldCheck size={16} />
+                <span>Files stay on your computer</span>
+              </div>
+            </div>
           </div>
 
           <section className="landing-tools">
@@ -1117,8 +1146,8 @@ export default function App() {
                   <FileSearch size={18} />
                 </span>
                 <div className="quick-tool-body">
-                  <strong>PDF Checker &amp; Fingerprint</strong>
-                  <span>SHA-256 hash, metadata, form fields &amp; incremental-edit signals</span>
+                  <strong>PDF Checker</strong>
+                  <span>See the file fingerprint, page info, form fields, and edit history</span>
                 </div>
               </button>
               <button
@@ -1130,8 +1159,8 @@ export default function App() {
                   <Layers size={18} />
                 </span>
                 <div className="quick-tool-body">
-                  <strong>Merge &amp; Reorder PDFs</strong>
-                  <span>Combine multiple PDFs or images into one document locally</span>
+                  <strong>Combine &amp; Reorder</strong>
+                  <span>Join multiple PDFs or photos into one file and arrange pages</span>
                 </div>
               </button>
               <button
@@ -1143,8 +1172,8 @@ export default function App() {
                   <Stamp size={18} />
                 </span>
                 <div className="quick-tool-body">
-                  <strong>Custom Stamp Maker</strong>
-                  <span>Build vector-sharp seals, remove white backgrounds &amp; export PNG</span>
+                  <strong>Stamp &amp; Sign</strong>
+                  <span>Upload your stamp, make a custom one, or draw your signature</span>
                 </div>
               </button>
             </div>
@@ -1312,11 +1341,9 @@ export default function App() {
                     key={tpl.id}
                     type="button"
                     className="dropdown-item"
-                    onClick={async () => {
+                    onClick={() => {
                       setShowNewMenu(false);
-                      const bytes = await createTemplatePdf(tpl.id);
-                      await loadPdfDocument(bytes, `${tpl.id}.pdf`, true);
-                      toast(`Created ${tpl.label}`);
+                      handleStartTemplate(tpl.id, tpl.label);
                     }}
                   >
                     {tpl.label}
@@ -1955,6 +1982,7 @@ export default function App() {
                           fontSize: `${(item.fontSizeRatio || 0.028) * paperSize.width}px`,
                           color: item.color || '#111827',
                           fontWeight: item.bold ? 700 : 400,
+                          textAlign: item.align || 'center',
                         }}
                         value={item.text}
                         onChange={(e) => updateSelected({ text: e.target.value })}
@@ -1967,6 +1995,7 @@ export default function App() {
                           fontSize: `${(item.fontSizeRatio || 0.028) * paperSize.width}px`,
                           color: item.color || '#111827',
                           fontWeight: item.bold ? 700 : 400,
+                          textAlign: item.align || 'center',
                         }}
                       >
                         {item.text}
