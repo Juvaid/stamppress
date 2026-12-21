@@ -10,21 +10,28 @@ import {
   Copy,
   Crop,
   Download,
+  Droplets,
   FilePlus2,
   FileSearch,
+  FileSpreadsheet,
+  FileText,
   FileUp,
   HelpCircle,
   ImagePlus,
   Layers,
   Minus,
   Moon,
+  Package,
   PenTool,
   Pencil,
   Plus,
+  Receipt,
   Redo2,
   RotateCcw,
   RotateCw,
   Save,
+  Scissors,
+  Search,
   ShieldCheck,
   Sparkles,
   Stamp,
@@ -64,7 +71,8 @@ import DatePicker from './components/DatePicker.jsx';
 import ColorPicker from './components/ColorPicker.jsx';
 import PdfChecker from './components/PdfChecker.jsx';
 import InvoiceEditorPanel from './components/InvoiceEditorPanel.jsx';
-import { createDefaultInvoiceData, generateInvoicePdf } from './utils/invoicePdf.js';
+import { QuickMergeModal, SplitPdfModal, WatermarkPdfModal } from './components/QuickPdfTools.jsx';
+import { DOC_MODES, createDefaultInvoiceData, generateInvoicePdf } from './utils/invoicePdf.js';
 
 const LIBRARY_STORAGE_KEY = 'stamppress_library_v1';
 const THEME_STORAGE_KEY = 'stamppress_theme_v1';
@@ -191,6 +199,8 @@ export default function App() {
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showPdfChecker, setShowPdfChecker] = useState(false);
+  const [activeQuickTool, setActiveQuickTool] = useState(null); // 'merge' | 'split' | 'watermark' | null
+  const [homeQuery, setHomeQuery] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFilename, setExportFilename] = useState('Untitled Document-stamped');
   const [exportScope, setExportScope] = useState('all'); // 'all' | 'current'
@@ -372,13 +382,13 @@ export default function App() {
 
   const handleStartTemplate = useCallback(
     async (templateId, label) => {
-      if (templateId === 'invoice') {
-        const fresh = createDefaultInvoiceData();
+      if (DOC_MODES[templateId]) {
+        const fresh = createDefaultInvoiceData(templateId);
         setInvoiceData(fresh);
         setIsInvoiceMode(true);
         const bytes = await generateInvoicePdf(fresh);
-        await loadPdfDocument(bytes, label || 'Invoice', true, []);
-        toast('Invoice ready — edit details on the right panel');
+        await loadPdfDocument(bytes, label || DOC_MODES[templateId].label, true, []);
+        toast(`${DOC_MODES[templateId].label} ready — edit details on the right`);
         return;
       }
       setIsInvoiceMode(false);
@@ -1076,6 +1086,24 @@ export default function App() {
   };
 
   if (view === 'home') {
+    const q = homeQuery.trim().toLowerCase();
+    const docTools = [
+      { id: 'invoice', icon: FileText, title: 'Invoice Generator', desc: 'Bill clients with line items, tax, and totals' },
+      { id: 'quote', icon: FileSpreadsheet, title: 'Quote / Estimate', desc: 'Send pricing estimates before work starts' },
+      { id: 'receipt', icon: Receipt, title: 'Receipt Generator', desc: 'Confirm payments received and stamp PAID' },
+      { id: 'po', icon: FilePlus2, title: 'Purchase Order', desc: 'Send formal item orders to suppliers' },
+      { id: 'packing', icon: Package, title: 'Packing Slip', desc: 'List shipped items and quantities without prices' },
+    ].filter((t) => !q || `${t.title} ${t.desc}`.toLowerCase().includes(q));
+
+    const pdfTools = [
+      { id: 'open', icon: Stamp, title: 'Stamp & Sign PDF', desc: 'Open a PDF to add stamps, signatures, or text', action: () => openPdfInputRef.current?.click() },
+      { id: 'checker', icon: FileSearch, title: 'PDF Checker', desc: 'SHA-256 fingerprint, metadata, fields & edit history', action: () => setShowPdfChecker(true) },
+      { id: 'merge', icon: Layers, title: 'Quick Merge PDFs', desc: 'Combine 2 or more PDFs and reorder them', action: () => setActiveQuickTool('merge') },
+      { id: 'split', icon: Scissors, title: 'Split / Extract Pages', desc: 'Pull specific pages or ranges into a new PDF', action: () => setActiveQuickTool('split') },
+      { id: 'watermark', icon: Droplets, title: 'Watermark PDF', desc: 'Add text watermark across every page at once', action: () => setActiveQuickTool('watermark') },
+      { id: 'cert', icon: ShieldCheck, title: 'Certificate Template', desc: 'Editable approval certificate ready to seal', action: () => handleStartTemplate('certificate', 'Certificate') },
+    ].filter((t) => !q || `${t.title} ${t.desc}`.toLowerCase().includes(q));
+
     return (
       <div
         className={`landing-shell ${isDraggingFile ? 'drop-active' : ''}`}
@@ -1125,16 +1153,32 @@ export default function App() {
         <main className="landing-main">
           <div className="home-top-row">
             <div>
-              <h1>What do you want to do?</h1>
-              <p>Open a PDF, run a quick check, or start with an editable template.</p>
+              <h1>Business PDF &amp; Stamp Tools</h1>
+              <p>Create editable documents, combine or inspect PDFs, and stamp them locally.</p>
             </div>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => handleStartTemplate('blank-a4', 'Blank Document')}
-            >
-              <Plus size={14} /> New Blank PDF
-            </button>
+            <div className="home-top-actions">
+              <label className="home-search">
+                <Search size={14} className="home-search-icon" />
+                <input
+                  type="text"
+                  placeholder="Search tools…"
+                  value={homeQuery}
+                  onChange={(e) => setHomeQuery(e.target.value)}
+                />
+                {homeQuery && (
+                  <button type="button" className="icon-btn-xs" onClick={() => setHomeQuery('')}>
+                    <X size={12} />
+                  </button>
+                )}
+              </label>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => handleStartTemplate('blank-a4', 'Blank Document')}
+              >
+                <Plus size={14} /> Blank PDF
+              </button>
+            </div>
           </div>
 
           <button
@@ -1147,88 +1191,76 @@ export default function App() {
                 <Upload size={20} />
               </span>
               <div>
-                <strong>Open a PDF from your device</strong>
-                <span>Drop any PDF here or click to browse — files stay local</span>
+                <strong>Open a PDF to stamp, sign, or edit</strong>
+                <span>Drop any PDF here or click to browse — nothing is uploaded</span>
               </div>
             </div>
             <span className="btn btn-primary btn-sm">Choose PDF</span>
           </button>
 
-          <section className="landing-tools">
-            <div className="landing-section-head">
-              <h2>Quick PDF Tools</h2>
-            </div>
-            <div className="quick-tools-grid">
-              <button
-                type="button"
-                className="quick-tool-card"
-                onClick={() => setShowPdfChecker(true)}
-              >
-                <span className="quick-tool-icon">
-                  <FileSearch size={18} />
-                </span>
-                <div className="quick-tool-body">
-                  <strong>PDF Checker</strong>
-                  <span>See the file fingerprint, page info, form fields, and edit history</span>
-                </div>
-              </button>
-              <button
-                type="button"
-                className="quick-tool-card"
-                onClick={() => openPdfInputRef.current?.click()}
-              >
-                <span className="quick-tool-icon">
-                  <Layers size={18} />
-                </span>
-                <div className="quick-tool-body">
-                  <strong>Combine &amp; Reorder</strong>
-                  <span>Join multiple PDFs or photos into one file and arrange pages</span>
-                </div>
-              </button>
-              <button
-                type="button"
-                className="quick-tool-card"
-                onClick={() => handleStartTemplate('letterhead', 'Quick Stamp Sheet')}
-              >
-                <span className="quick-tool-icon">
-                  <Stamp size={18} />
-                </span>
-                <div className="quick-tool-body">
-                  <strong>Stamp &amp; Sign</strong>
-                  <span>Upload your stamp, make a custom one, or draw your signature</span>
-                </div>
-              </button>
-            </div>
-          </section>
+          {docTools.length > 0 && (
+            <section className="landing-tools">
+              <div className="landing-section-head">
+                <h2>Document Builders</h2>
+                {pdfBytes && (
+                  <button type="button" className="btn btn-outline btn-xs" onClick={() => setView('editor')}>
+                    Return to open document
+                  </button>
+                )}
+              </div>
+              <div className="quick-tools-grid">
+                {docTools.map((tool) => {
+                  const Icon = tool.icon;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      className="quick-tool-card"
+                      onClick={() => handleStartTemplate(tool.id, tool.title.replace(' Generator', ''))}
+                    >
+                      <span className="quick-tool-icon">
+                        <Icon size={18} />
+                      </span>
+                      <div className="quick-tool-body">
+                        <strong>{tool.title}</strong>
+                        <span>{tool.desc}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-          <section className="landing-templates">
-            <div className="landing-section-head">
-              <h2>Or start from a template</h2>
-              {pdfBytes && (
-                <button type="button" className="btn btn-outline btn-xs" onClick={() => setView('editor')}>
-                  Return to current document
-                </button>
-              )}
+          {pdfTools.length > 0 && (
+            <section className="landing-tools">
+              <div className="landing-section-head">
+                <h2>Quick PDF Tools</h2>
+              </div>
+              <div className="quick-tools-grid">
+                {pdfTools.map((tool) => {
+                  const Icon = tool.icon;
+                  return (
+                    <button key={tool.id} type="button" className="quick-tool-card" onClick={tool.action}>
+                      <span className="quick-tool-icon">
+                        <Icon size={18} />
+                      </span>
+                      <div className="quick-tool-body">
+                        <strong>{tool.title}</strong>
+                        <span>{tool.desc}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {docTools.length === 0 && pdfTools.length === 0 && (
+            <div className="home-no-results">
+              No tools match “{homeQuery}”.
             </div>
-            <div className="template-grid">
-              {TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  className="template-card"
-                  onClick={() => handleStartTemplate(tpl.id, tpl.title)}
-                >
-                  <div className="template-preview">
-                    <TemplateMiniSvg id={tpl.id} />
-                  </div>
-                  <div className="template-meta">
-                    <span className="template-title">{tpl.title}</span>
-                    <span className="template-sub">{tpl.meta}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
+          )}
         </main>
 
         {showPdfChecker && (
@@ -1237,6 +1269,9 @@ export default function App() {
             onOpenInEditor={(file) => handleOpenPdfFile(file)}
           />
         )}
+        {activeQuickTool === 'merge' && <QuickMergeModal onClose={() => setActiveQuickTool(null)} />}
+        {activeQuickTool === 'split' && <SplitPdfModal onClose={() => setActiveQuickTool(null)} />}
+        {activeQuickTool === 'watermark' && <WatermarkPdfModal onClose={() => setActiveQuickTool(null)} />}
 
         {isDraggingFile && (
           <div className="drop-overlay">
