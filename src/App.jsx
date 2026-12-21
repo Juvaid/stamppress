@@ -73,6 +73,7 @@ import PdfChecker from './components/PdfChecker.jsx';
 import InvoiceEditorPanel from './components/InvoiceEditorPanel.jsx';
 import { QuickMergeModal, SplitPdfModal, WatermarkPdfModal } from './components/QuickPdfTools.jsx';
 import BusinessToolsModal, { BUSINESS_CALC_LIST } from './components/BusinessToolsModal.jsx';
+import TableBuilder from './components/TableBuilder.jsx';
 import { DOC_MODES, createDefaultInvoiceData, generateInvoicePdf } from './utils/invoicePdf.js';
 
 const LIBRARY_STORAGE_KEY = 'stamppress_library_v1';
@@ -290,6 +291,52 @@ export default function App() {
     const t = setTimeout(() => setStatusToast(null), 2400);
     return () => clearTimeout(t);
   }, [statusToast]);
+
+  // Dynamic document.title + lightweight shareable URL hash routing
+  useEffect(() => {
+    let title = 'StampPress — Business PDF & Stamp Tools';
+    let nextHash = '#/';
+    if (showPdfChecker) {
+      title = 'PDF Checker & Fingerprint — StampPress';
+      nextHash = '#/checker';
+    } else if (activeQuickTool === 'merge') {
+      title = 'Quick Merge PDFs — StampPress';
+      nextHash = '#/merge';
+    } else if (activeQuickTool === 'split') {
+      title = 'Split & Extract PDF Pages — StampPress';
+      nextHash = '#/split';
+    } else if (activeQuickTool === 'watermark') {
+      title = 'Watermark PDF — StampPress';
+      nextHash = '#/watermark';
+    } else if (activeBizCalc) {
+      const calc = BUSINESS_CALC_LIST.find((c) => c.id === activeBizCalc);
+      if (calc) title = `${calc.title} — StampPress`;
+      nextHash = `#/${activeBizCalc}`;
+    } else if (view === 'editor' && isInvoiceMode && DOC_MODES[invoiceData.mode]) {
+      title = `${DOC_MODES[invoiceData.mode].label} Builder — StampPress`;
+      nextHash = `#/${invoiceData.mode}`;
+    } else if (view === 'editor') {
+      title = `${stripPdfExt(docTitle)} — StampPress`;
+      nextHash = '#/editor';
+    }
+    document.title = title;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [view, isInvoiceMode, invoiceData.mode, docTitle, showPdfChecker, activeQuickTool, activeBizCalc]);
+
+  // Honor initial hash route on load (e.g. /#/invoice, /#/checker, /#/roi)
+  useEffect(() => {
+    const slug = (window.location.hash || '').replace(/^#\/?/, '').trim().toLowerCase();
+    if (!slug) return;
+    if (slug === 'checker') setShowPdfChecker(true);
+    else if (slug === 'merge' || slug === 'split' || slug === 'watermark') setActiveQuickTool(slug);
+    else if (BUSINESS_CALC_LIST.some((c) => c.id === slug)) setActiveBizCalc(slug);
+    else if (DOC_MODES[slug]) handleStartTemplate(slug, DOC_MODES[slug].label);
+    else if (slug === 'blank') handleStartTemplate('blank-a4', 'Blank Document');
+    else if (slug === 'certificate') handleStartTemplate('certificate', 'Certificate');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Persist theme & apply attribute to root element
   useEffect(() => {
@@ -2055,6 +2102,15 @@ export default function App() {
                 </section>
 
                 <section className="panel-section">
+                  <h3>Insert Table</h3>
+                  <TableBuilder
+                    onInsert={({ dataUrl, width, height, label, type, rotation }) =>
+                      placeImageOverlay({ dataUrl, width, height, label, type, rotation })
+                    }
+                  />
+                </section>
+
+                <section className="panel-section">
                   <h3>On Page {activePage + 1} ({currentPageOverlays.length})</h3>
                   {currentPageOverlays.length === 0 ? (
                     <p className="hint-text">No text or stamps on this page yet.</p>
@@ -2451,6 +2507,62 @@ export default function App() {
                             {f.label}
                           </button>
                         ))}
+                      </div>
+                    </div>
+                    <div className="field-row">
+                      <span>Heading</span>
+                      <div className="pill-group">
+                        {[
+                          { label: 'H1', size: 0.044, bold: true },
+                          { label: 'H2', size: 0.03, bold: true },
+                          { label: 'Body', size: 0.019, bold: false },
+                          { label: 'Cap', size: 0.014, bold: false },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            className="pill-btn"
+                            onClick={() =>
+                              updateSelected({ fontSizeRatio: preset.size, bold: preset.bold }, true)
+                            }
+                            title={`Apply ${preset.label} style`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="field-row">
+                      <span>Page Align</span>
+                      <div className="pill-group">
+                        <button
+                          type="button"
+                          className="pill-btn"
+                          onClick={() =>
+                            updateSelected({ x: clamp(selectedItem.width / 2 + 0.08, 0.08, 0.92), align: 'left' }, true)
+                          }
+                          title="Snap to left margin"
+                        >
+                          Left
+                        </button>
+                        <button
+                          type="button"
+                          className="pill-btn"
+                          onClick={() => updateSelected({ x: 0.5, align: 'center' }, true)}
+                          title="Center on page"
+                        >
+                          Center
+                        </button>
+                        <button
+                          type="button"
+                          className="pill-btn"
+                          onClick={() =>
+                            updateSelected({ x: clamp(0.92 - selectedItem.width / 2, 0.08, 0.92), align: 'right' }, true)
+                          }
+                          title="Snap to right margin"
+                        >
+                          Right
+                        </button>
                       </div>
                     </div>
                     <div className="field-row">

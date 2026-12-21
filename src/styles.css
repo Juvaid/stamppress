@@ -1980,6 +1980,35 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* Table Builder inside Edit Tab */
+.tbl-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tbl-dims {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tbl-grid-scroll {
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.tbl-grid {
+  display: grid;
+  gap: 4px;
+}
+
+.tbl-cell.header {
+  font-weight: 700;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
 .drop-overlay-card {
   background: var(--bg-surface);
 }
