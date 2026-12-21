@@ -11,6 +11,7 @@ import {
   Crop,
   Download,
   FilePlus2,
+  FileSearch,
   FileUp,
   HelpCircle,
   ImagePlus,
@@ -58,6 +59,9 @@ import {
   renderStampToDataUrl,
 } from './utils/stampGenerator.js';
 import SignaturePad from './components/SignaturePad.jsx';
+import DatePicker from './components/DatePicker.jsx';
+import ColorPicker from './components/ColorPicker.jsx';
+import PdfChecker from './components/PdfChecker.jsx';
 
 const LIBRARY_STORAGE_KEY = 'stamppress_library_v1';
 const THEME_STORAGE_KEY = 'stamppress_theme_v1';
@@ -183,6 +187,7 @@ export default function App() {
   const [statusToast, setStatusToast] = useState(null);
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showPdfChecker, setShowPdfChecker] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFilename, setExportFilename] = useState('Untitled Document-stamped');
   const [exportScope, setExportScope] = useState('all'); // 'all' | 'current'
@@ -1098,6 +1103,53 @@ export default function App() {
             </button>
           </div>
 
+          <section className="landing-tools">
+            <div className="landing-section-head">
+              <h2>Quick PDF Tools</h2>
+            </div>
+            <div className="quick-tools-grid">
+              <button
+                type="button"
+                className="quick-tool-card"
+                onClick={() => setShowPdfChecker(true)}
+              >
+                <span className="quick-tool-icon">
+                  <FileSearch size={18} />
+                </span>
+                <div className="quick-tool-body">
+                  <strong>PDF Checker &amp; Fingerprint</strong>
+                  <span>SHA-256 hash, metadata, form fields &amp; incremental-edit signals</span>
+                </div>
+              </button>
+              <button
+                type="button"
+                className="quick-tool-card"
+                onClick={() => openPdfInputRef.current?.click()}
+              >
+                <span className="quick-tool-icon">
+                  <Layers size={18} />
+                </span>
+                <div className="quick-tool-body">
+                  <strong>Merge &amp; Reorder PDFs</strong>
+                  <span>Combine multiple PDFs or images into one document locally</span>
+                </div>
+              </button>
+              <button
+                type="button"
+                className="quick-tool-card"
+                onClick={() => handleStartTemplate('letterhead', 'Quick Stamp Sheet')}
+              >
+                <span className="quick-tool-icon">
+                  <Stamp size={18} />
+                </span>
+                <div className="quick-tool-body">
+                  <strong>Custom Stamp Maker</strong>
+                  <span>Build vector-sharp seals, remove white backgrounds &amp; export PNG</span>
+                </div>
+              </button>
+            </div>
+          </section>
+
           <section className="landing-templates">
             <div className="landing-section-head">
               <h2>Or start from a template</h2>
@@ -1127,6 +1179,13 @@ export default function App() {
             </div>
           </section>
         </main>
+
+        {showPdfChecker && (
+          <PdfChecker
+            onClose={() => setShowPdfChecker(false)}
+            onOpenInEditor={(file) => handleOpenPdfFile(file)}
+          />
+        )}
 
         {isDraggingFile && (
           <div className="drop-overlay">
@@ -1584,36 +1643,33 @@ export default function App() {
                           title={c.name}
                         />
                       ))}
-                      <input
-                        type="color"
-                        className="color-picker-native"
+                      <ColorPicker
                         value={designer.color}
-                        onChange={(e) => setDesigner((d) => ({ ...d, color: e.target.value }))}
+                        onChange={(hex) => setDesigner((d) => ({ ...d, color: hex }))}
                         title="Custom ink color"
                       />
                     </div>
                   </div>
 
-                  <label className="checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={designer.includeDate}
-                      onChange={(e) => setDesigner((d) => ({ ...d, includeDate: e.target.checked }))}
-                    />
-                    <span>Include date</span>
-                    {designer.includeDate && (
+                  <div className="checkbox-row">
+                    <label className="checkbox-row compact">
                       <input
-                        type="date"
-                        className="input-xs date-input"
+                        type="checkbox"
+                        checked={designer.includeDate}
+                        onChange={(e) => setDesigner((d) => ({ ...d, includeDate: e.target.checked }))}
+                      />
+                      <span>Include date</span>
+                    </label>
+                    {designer.includeDate && (
+                      <DatePicker
                         value={dateIso}
-                        onChange={(e) => {
-                          const iso = e.target.value;
+                        onChange={(iso) => {
                           setDateIso(iso);
                           setDesigner((d) => ({ ...d, dateText: formatIsoToStampDate(iso) }));
                         }}
                       />
                     )}
-                  </label>
+                  </div>
 
                   <label className="slider-row">
                     <span>Texture</span>
@@ -2130,11 +2186,10 @@ export default function App() {
                     </label>
                     <div className="field-row">
                       <span>Color</span>
-                      <input
-                        type="color"
-                        className="color-picker-native"
+                      <ColorPicker
                         value={selectedItem.color || '#111827'}
-                        onChange={(e) => updateSelected({ color: e.target.value })}
+                        onChange={(hex) => updateSelected({ color: hex })}
+                        title="Text color"
                       />
                     </div>
                   </>
