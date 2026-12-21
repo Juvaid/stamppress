@@ -305,7 +305,8 @@ async function ensurePngDataUrl(dataUrl) {
  *   height: fraction of page height (0..1)
  *   rotation: clockwise degrees (CSS convention)
  */
-export async function exportMergedPdf(pdfBytes, overlays) {
+export async function exportMergedPdf(pdfBytes, overlays, options = {}) {
+  const { onlyPageIndex = null } = options;
   const doc = await PDFDocument.load(pdfBytes);
   const pages = doc.getPages();
   const helvetica = await doc.embedFont(StandardFonts.Helvetica);
@@ -314,6 +315,7 @@ export async function exportMergedPdf(pdfBytes, overlays) {
   const imageCache = new Map();
 
   for (const item of overlays) {
+    if (onlyPageIndex !== null && item.pageIndex !== onlyPageIndex) continue;
     const page = pages[item.pageIndex];
     if (!page) continue;
 
@@ -374,6 +376,13 @@ export async function exportMergedPdf(pdfBytes, overlays) {
         rotate: degrees(angleDeg),
       });
     }
+  }
+
+  if (onlyPageIndex !== null && pages[onlyPageIndex]) {
+    const singleDoc = await PDFDocument.create();
+    const [copied] = await singleDoc.copyPages(doc, [onlyPageIndex]);
+    singleDoc.addPage(copied);
+    return await singleDoc.save();
   }
 
   return await doc.save();

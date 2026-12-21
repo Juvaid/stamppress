@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Check,
   ChevronLeft,
@@ -16,11 +18,13 @@ import {
   Minus,
   Moon,
   PenTool,
+  Pencil,
   Plus,
   Redo2,
   RotateCcw,
   RotateCw,
   Save,
+  ShieldCheck,
   Sparkles,
   Stamp,
   Sun,
@@ -80,9 +84,95 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+const TEMPLATES = [
+  { id: 'letterhead', title: 'Ready-to-Stamp Sheet', meta: 'A4 • Clean layout' },
+  { id: 'invoice', title: 'Invoice Template', meta: 'A4 • Billing table' },
+  { id: 'certificate', title: 'Certificate Template', meta: 'A4 • Framed seal' },
+  { id: 'blank-a4', title: 'Blank A4', meta: '210 × 297 mm' },
+  { id: 'letter', title: 'Blank US Letter', meta: '8.5 × 11 in' },
+];
+
+function stripPdfExt(name) {
+  return (name || '').replace(/\.pdf$/i, '') || 'Untitled Document';
+}
+
+function isoFromToday() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatIsoToStampDate(iso) {
+  if (!iso) return formatStampDate();
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return formatStampDate();
+  return formatStampDate(new Date(parts[0], parts[1] - 1, parts[2]));
+}
+
+function TemplateMiniSvg({ id }) {
+  if (id === 'invoice') {
+    return (
+      <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
+        <rect width="120" height="156" rx="4" fill="#FFFFFF" />
+        <rect width="120" height="5" fill="#C81E1E" />
+        <rect x="12" y="18" width="42" height="8" rx="2" fill="#111827" />
+        <rect x="12" y="30" width="28" height="3.5" rx="1.5" fill="#9CA3AF" />
+        <rect x="78" y="20" width="30" height="3.5" rx="1.5" fill="#6B7280" />
+        <rect x="78" y="27" width="24" height="3.5" rx="1.5" fill="#9CA3AF" />
+        <line x1="12" y1="44" x2="108" y2="44" stroke="#E5E7EB" />
+        <rect x="12" y="56" width="96" height="10" rx="2" fill="#F3F4F6" />
+        <rect x="12" y="74" width="60" height="4" rx="1.5" fill="#D1D5DB" />
+        <rect x="86" y="74" width="22" height="4" rx="1.5" fill="#9CA3AF" />
+        <rect x="12" y="88" width="52" height="4" rx="1.5" fill="#D1D5DB" />
+        <rect x="86" y="88" width="22" height="4" rx="1.5" fill="#9CA3AF" />
+        <rect x="12" y="102" width="58" height="4" rx="1.5" fill="#D1D5DB" />
+        <rect x="86" y="102" width="22" height="4" rx="1.5" fill="#9CA3AF" />
+        <rect x="72" y="122" width="36" height="8" rx="2" fill="#111827" opacity="0.85" />
+      </svg>
+    );
+  }
+  if (id === 'certificate') {
+    return (
+      <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
+        <rect width="120" height="156" rx="4" fill="#FFFFFF" />
+        <rect x="7" y="7" width="106" height="142" stroke="#1E3A8A" strokeWidth="2.2" />
+        <rect x="11" y="11" width="98" height="134" stroke="#B45309" strokeWidth="0.8" />
+        <rect x="26" y="34" width="68" height="7" rx="2" fill="#1E3A8A" />
+        <rect x="34" y="48" width="52" height="3.5" rx="1.5" fill="#9CA3AF" />
+        <line x1="24" y1="84" x2="96" y2="84" stroke="#CBD5E1" />
+        <circle cx="84" cy="116" r="10" stroke="#C81E1E" strokeWidth="1.8" strokeDasharray="3 2" />
+        <line x1="22" y1="122" x2="52" y2="122" stroke="#9CA3AF" />
+      </svg>
+    );
+  }
+  if (id === 'letterhead') {
+    return (
+      <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
+        <rect width="120" height="156" rx="4" fill="#FFFFFF" />
+        <rect width="120" height="4" fill="#111827" />
+        <rect x="14" y="18" width="54" height="7" rx="2" fill="#111827" />
+        <rect x="14" y="30" width="76" height="3.5" rx="1.5" fill="#9CA3AF" />
+        <line x1="14" y1="42" x2="106" y2="42" stroke="#E5E7EB" />
+        <rect x="14" y="54" width="90" height="4" rx="1.5" fill="#E5E7EB" />
+        <rect x="14" y="64" width="82" height="4" rx="1.5" fill="#E5E7EB" />
+        <rect x="14" y="108" width="44" height="22" rx="2" stroke="#CBD5E1" strokeDasharray="3 2" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 120 156" fill="none" aria-hidden="true">
+      <rect width="120" height="156" rx="4" fill="#FFFFFF" />
+      <rect x="10" y="10" width="100" height="136" rx="2" stroke="#E5E7EB" strokeDasharray="4 3" />
+    </svg>
+  );
+}
+
 export default function App() {
-  // Document state
-  const [docTitle, setDocTitle] = useState('Untitled Document.pdf');
+  // View & document state
+  const [view, setView] = useState('home'); // 'home' | 'editor'
+  const [docTitle, setDocTitle] = useState('Untitled Document');
   const [pdfBytes, setPdfBytes] = useState(null);
   const [pageInfos, setPageInfos] = useState([]);
   const [thumbnails, setThumbnails] = useState([]);
@@ -93,6 +183,10 @@ export default function App() {
   const [statusToast, setStatusToast] = useState(null);
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFilename, setExportFilename] = useState('Untitled Document-stamped');
+  const [exportScope, setExportScope] = useState('all'); // 'all' | 'current'
+  const [dateIso, setDateIso] = useState(isoFromToday);
   const [clipboardItem, setClipboardItem] = useState(null);
   const [theme, setTheme] = useState(() => {
     try {
@@ -225,12 +319,12 @@ export default function App() {
     };
   }, [rawImportUrl, knockoutWhite, knockoutThreshold]);
 
-  // Load initial starter PDF template
+  // Load a PDF document into the editor
   const loadPdfDocument = useCallback(async (bytes, title, resetOverlays = true) => {
     const info = await getPdfPageInfo(bytes);
     setPdfBytes(bytes);
     setPageInfos(info.pages);
-    if (title) setDocTitle(title);
+    if (title) setDocTitle(stripPdfExt(title));
     if (resetOverlays) {
       setOverlays([]);
       setHistory([]);
@@ -238,14 +332,18 @@ export default function App() {
       setSelectedId(null);
       setActivePage(0);
     }
+    setView('editor');
     renderAllThumbnails(bytes, 0.24).then(setThumbnails).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    createTemplatePdf('letterhead').then((bytes) => {
-      loadPdfDocument(bytes, 'Document-Ready-to-Stamp.pdf', true);
-    });
-  }, [loadPdfDocument]);
+  const handleStartTemplate = useCallback(
+    async (templateId, label) => {
+      const bytes = await createTemplatePdf(templateId);
+      await loadPdfDocument(bytes, label || templateId, true);
+      toast(`Created ${label || templateId}`);
+    },
+    [loadPdfDocument, toast]
+  );
 
   // Render active page to canvas cleanly
   useEffect(() => {
@@ -867,26 +965,44 @@ export default function App() {
     setSavedStamps((prev) => prev.filter((s) => s.id !== id));
   };
 
+  // Open Export Settings modal
+  const openExportModal = () => {
+    setExportFilename(`${stripPdfExt(docTitle)}-stamped`);
+    setExportScope('all');
+    setShowExportModal(true);
+  };
+
   // Export final merged PDF
-  const handleExportPdf = async () => {
+  const handleExportPdf = async ({ directName, scope = 'all' } = {}) => {
     if (!pdfBytes) return;
     setIsExporting(true);
     try {
-      const mergedBytes = await exportMergedPdf(pdfBytes, overlays);
+      const onlyPageIndex = scope === 'current' ? activePage : null;
+      const mergedBytes = await exportMergedPdf(pdfBytes, overlays, { onlyPageIndex });
       const blob = new Blob([mergedBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const baseName = docTitle.replace(/\.pdf$/i, '') || 'document';
-      a.download = `${baseName}-stamped.pdf`;
+      const baseName = stripPdfExt(directName || docTitle);
+      a.download = `${baseName}.pdf`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast(`Exported ${baseName}-stamped.pdf`);
+      setShowExportModal(false);
+      toast(`Exported ${baseName}.pdf`);
     } catch (err) {
       console.error(err);
       toast('Failed to export PDF');
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  // Ctrl / Cmd + Scroll wheel zooming on workspace canvas
+  const handleWorkspaceWheel = (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoom((z) => clamp(Number((z + delta).toFixed(2)), 0.45, 2.5));
     }
   };
 
@@ -898,6 +1014,131 @@ export default function App() {
   };
 
   const currentPageOverlays = overlays.filter((o) => o.pageIndex === activePage);
+
+  const handleHomeDrop = async (e) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      await handleOpenPdfFile(file);
+    } else if (file.type.startsWith('image/')) {
+      const blank = await createTemplatePdf('blank-a4');
+      await loadPdfDocument(blank, file.name.replace(/\.[^.]+$/, ''), true);
+      await handleInsertImageOverlay(file);
+    }
+  };
+
+  if (view === 'home') {
+    return (
+      <div
+        className={`landing-shell ${isDraggingFile ? 'drop-active' : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDraggingFile) setIsDraggingFile(true);
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setIsDraggingFile(false);
+        }}
+        onDrop={handleHomeDrop}
+      >
+        <input
+          ref={openPdfInputRef}
+          type="file"
+          accept="application/pdf"
+          hidden
+          onChange={(e) => {
+            handleOpenPdfFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+
+        <header className="landing-header">
+          <div className="brand">
+            <span className="brand-mark">
+              <StampPressLogo />
+            </span>
+            <span className="brand-name">StampPress</span>
+          </div>
+          <div className="landing-header-right">
+            <span className="privacy-pill">
+              <ShieldCheck size={13} /> 100% local &amp; private
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label="Toggle theme"
+            >
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          </div>
+        </header>
+
+        <main className="landing-main">
+          <div className="landing-hero">
+            <span className="landing-eyebrow">PDF Stamp Importer &amp; Merge Studio</span>
+            <h1>Stamp, sign, crop &amp; merge PDFs right in your browser.</h1>
+            <p className="landing-sub">
+              Import custom stamps with automatic white-background removal, design crisp seals,
+              draw signatures, crop overlays, and export flattened PDFs — nothing ever leaves your device.
+            </p>
+
+            <button
+              type="button"
+              className="landing-dropzone"
+              onClick={() => openPdfInputRef.current?.click()}
+            >
+              <span className="landing-drop-icon">
+                <Upload size={24} />
+              </span>
+              <span className="landing-drop-title">Open a PDF to get started</span>
+              <span className="landing-drop-hint">Click to browse or drag &amp; drop any PDF file here</span>
+            </button>
+          </div>
+
+          <section className="landing-templates">
+            <div className="landing-section-head">
+              <h2>Or start from a template</h2>
+              {pdfBytes && (
+                <button type="button" className="btn btn-outline btn-xs" onClick={() => setView('editor')}>
+                  Return to current document
+                </button>
+              )}
+            </div>
+            <div className="template-grid">
+              {TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className="template-card"
+                  onClick={() => handleStartTemplate(tpl.id, tpl.title)}
+                >
+                  <div className="template-preview">
+                    <TemplateMiniSvg id={tpl.id} />
+                  </div>
+                  <div className="template-meta">
+                    <span className="template-title">{tpl.title}</span>
+                    <span className="template-sub">{tpl.meta}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        </main>
+
+        {isDraggingFile && (
+          <div className="drop-overlay">
+            <div className="drop-overlay-card">
+              <Upload size={28} />
+              <p>Drop your PDF to open it in StampPress</p>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -966,21 +1207,30 @@ export default function App() {
       {/* Top Toolbar */}
       <header className="topbar">
         <div className="topbar-left">
-          <div className="brand">
+          <button
+            type="button"
+            className="brand brand-btn"
+            onClick={() => setView('home')}
+            title="Back to home"
+          >
             <span className="brand-mark">
               <StampPressLogo />
             </span>
             <span className="brand-name">StampPress</span>
-          </div>
+          </button>
 
           <div className="divider-v" />
 
-          <input
-            className="doc-title-input"
-            value={docTitle}
-            onChange={(e) => setDocTitle(e.target.value)}
-            aria-label="Document filename"
-          />
+          <label className="doc-title-wrap" title="Click to rename document">
+            <Pencil size={12} className="doc-title-icon" />
+            <input
+              className="doc-title-input"
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              aria-label="Document name"
+            />
+            <span className="doc-title-ext">.pdf</span>
+          </label>
 
           <div className="topbar-menu-wrap">
             <button
@@ -1102,11 +1352,11 @@ export default function App() {
           <button
             type="button"
             className="btn btn-primary btn-sm export-btn"
-            onClick={handleExportPdf}
+            onClick={openExportModal}
             disabled={isExporting || !pdfBytes}
           >
             <Download size={15} />
-            {isExporting ? 'Merging…' : 'Export PDF'}
+            {isExporting ? 'Exporting…' : 'Export PDF'}
           </button>
         </div>
       </header>
@@ -1115,10 +1365,10 @@ export default function App() {
       <div className="studio-body">
         {/* Left Sidebar */}
         <aside className="sidebar-left">
-          <div className="tab-bar">
+          <div className="tab-bar tab-bar-2">
             <button
               type="button"
-              className={`tab-btn ${leftTab === 'stamps' ? 'active' : ''}`}
+              className={`tab-btn ${leftTab !== 'insert' ? 'active' : ''}`}
               onClick={() => setLeftTab('stamps')}
             >
               <Stamp size={14} /> Stamps
@@ -1130,18 +1380,11 @@ export default function App() {
             >
               <ImagePlus size={14} /> Merge
             </button>
-            <button
-              type="button"
-              className={`tab-btn ${leftTab === 'pages' ? 'active' : ''}`}
-              onClick={() => setLeftTab('pages')}
-            >
-              <Layers size={14} /> Pages ({pageInfos.length})
-            </button>
           </div>
 
           <div className="sidebar-scroll">
             {/* STAMPS TAB */}
-            {leftTab === 'stamps' && (
+            {leftTab !== 'insert' && (
               <div className="panel-stack">
                 {/* Custom Stamp Importer */}
                 <section className="panel-section">
@@ -1360,10 +1603,14 @@ export default function App() {
                     <span>Include date</span>
                     {designer.includeDate && (
                       <input
-                        type="text"
+                        type="date"
                         className="input-xs date-input"
-                        value={designer.dateText}
-                        onChange={(e) => setDesigner((d) => ({ ...d, dateText: e.target.value }))}
+                        value={dateIso}
+                        onChange={(e) => {
+                          const iso = e.target.value;
+                          setDateIso(iso);
+                          setDesigner((d) => ({ ...d, dateText: formatIsoToStampDate(iso) }));
+                        }}
                       />
                     )}
                   </label>
@@ -1570,125 +1817,13 @@ export default function App() {
               </div>
             )}
 
-            {/* PAGES TAB */}
-            {leftTab === 'pages' && (
-              <div className="panel-stack">
-                <div className="btn-row">
-                  <button type="button" className="btn btn-outline btn-sm flex-1" onClick={handleAddBlankPage}>
-                    <Plus size={14} /> Blank Page
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm flex-1"
-                    onClick={() => mergePdfInputRef.current?.click()}
-                  >
-                    <FileUp size={14} /> Merge PDF
-                  </button>
-                </div>
-
-                <div className="thumb-list">
-                  {pageInfos.map((_, idx) => {
-                    const pageOverlays = overlays.filter((o) => o.pageIndex === idx);
-                    const count = pageOverlays.length;
-                    return (
-                      <div
-                        key={idx}
-                        className={`thumb-card ${idx === activePage ? 'active' : ''}`}
-                        onClick={() => {
-                          setActivePage(idx);
-                          setSelectedId(null);
-                          setCropModeId(null);
-                        }}
-                      >
-                        <div className="thumb-img-wrap">
-                          {thumbnails[idx] ? (
-                            <div className="thumb-live-stage">
-                              <img src={thumbnails[idx]} alt={`Page ${idx + 1}`} className="thumb-base-img" />
-                              {pageOverlays.map((ov) => (
-                                <div
-                                  key={ov.id}
-                                  className="thumb-mini-overlay"
-                                  style={{
-                                    left: `${ov.x * 100}%`,
-                                    top: `${ov.y * 100}%`,
-                                    width: `${ov.width * 100}%`,
-                                    height: ov.type === 'text' ? '4%' : `${ov.height * 100}%`,
-                                    transform: `translate(-50%, -50%) rotate(${ov.rotation || 0}deg)`,
-                                    opacity: ov.opacity ?? 1,
-                                  }}
-                                >
-                                  {ov.type === 'text' ? (
-                                    <div className="thumb-mini-text" style={{ background: ov.color || '#111827' }} />
-                                  ) : (
-                                    <img src={ov.dataUrl} alt="" />
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="thumb-placeholder">P{idx + 1}</div>
-                          )}
-                          {count > 0 && <span className="thumb-badge">{count}</span>}
-                        </div>
-                        <div className="thumb-meta">
-                          <span className="thumb-label">Page {idx + 1}</span>
-                          <div className="thumb-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="icon-btn-xs"
-                              onClick={() => handleMovePage(idx, -1)}
-                              disabled={idx === 0}
-                              title="Move up"
-                            >
-                              <ArrowUp size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn-xs"
-                              onClick={() => handleMovePage(idx, 1)}
-                              disabled={idx === pageInfos.length - 1}
-                              title="Move down"
-                            >
-                              <ArrowDown size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn-xs"
-                              onClick={() => handleRotatePage(idx, 90)}
-                              title="Rotate 90°"
-                            >
-                              <RotateCw size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn-xs"
-                              onClick={() => handleDuplicatePage(idx)}
-                              title="Duplicate page"
-                            >
-                              <Copy size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-btn-xs danger"
-                              onClick={() => handleDeletePage(idx)}
-                              title="Delete page"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         </aside>
 
         {/* Center Canvas Workspace */}
         <main
           className={`workspace ${isDraggingFile ? 'drop-active' : ''}`}
+          onWheel={handleWorkspaceWheel}
           onClick={() => {
             setSelectedId(null);
             setEditingTextId(null);
@@ -2130,67 +2265,200 @@ export default function App() {
         </aside>
       </div>
 
-      {/* Bottom Live Page Filmstrip */}
+      {/* Bottom Live Page Filmstrip (single source of page previews & management) */}
       {pageInfos.length > 0 && (
-        <footer className="filmstrip" aria-label="Page previews">
-          {pageInfos.map((_, idx) => {
-            const pageOverlays = overlays.filter((o) => o.pageIndex === idx);
-            return (
-              <button
-                key={idx}
-                type="button"
-                className={`filmstrip-card ${idx === activePage ? 'active' : ''}`}
-                onClick={() => {
-                  setActivePage(idx);
-                  setSelectedId(null);
-                  setCropModeId(null);
-                }}
-                title={`Jump to Page ${idx + 1}`}
-              >
-                <div className="filmstrip-thumb">
-                  {thumbnails[idx] ? (
-                    <div className="thumb-live-stage">
-                      <img src={thumbnails[idx]} alt={`Page ${idx + 1}`} className="filmstrip-base-img" />
-                      {pageOverlays.map((ov) => (
-                        <div
-                          key={ov.id}
-                          className="thumb-mini-overlay"
-                          style={{
-                            left: `${ov.x * 100}%`,
-                            top: `${ov.y * 100}%`,
-                            width: `${ov.width * 100}%`,
-                            height: ov.type === 'text' ? '5%' : `${ov.height * 100}%`,
-                            transform: `translate(-50%, -50%) rotate(${ov.rotation || 0}deg)`,
-                            opacity: ov.opacity ?? 1,
-                          }}
-                        >
-                          {ov.type === 'text' ? (
-                            <div className="thumb-mini-text" style={{ background: ov.color || '#111827' }} />
-                          ) : (
-                            <img src={ov.dataUrl} alt="" />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="thumb-placeholder">P{idx + 1}</span>
-                  )}
-                  {pageOverlays.length > 0 && <span className="thumb-badge">{pageOverlays.length}</span>}
+        <footer className="filmstrip" aria-label="Page previews and controls">
+          <div className="filmstrip-scroll">
+            {pageInfos.map((_, idx) => {
+              const pageOverlays = overlays.filter((o) => o.pageIndex === idx);
+              return (
+                <div
+                  key={idx}
+                  className={`filmstrip-card ${idx === activePage ? 'active' : ''}`}
+                  onClick={() => {
+                    setActivePage(idx);
+                    setSelectedId(null);
+                    setCropModeId(null);
+                  }}
+                  title={`Page ${idx + 1}`}
+                >
+                  <div className="filmstrip-thumb">
+                    {thumbnails[idx] ? (
+                      <div className="thumb-live-stage">
+                        <img src={thumbnails[idx]} alt={`Page ${idx + 1}`} className="filmstrip-base-img" />
+                        {pageOverlays.map((ov) => (
+                          <div
+                            key={ov.id}
+                            className="thumb-mini-overlay"
+                            style={{
+                              left: `${ov.x * 100}%`,
+                              top: `${ov.y * 100}%`,
+                              width: `${ov.width * 100}%`,
+                              height: ov.type === 'text' ? '5%' : `${ov.height * 100}%`,
+                              transform: `translate(-50%, -50%) rotate(${ov.rotation || 0}deg)`,
+                              opacity: ov.opacity ?? 1,
+                            }}
+                          >
+                            {ov.type === 'text' ? (
+                              <div className="thumb-mini-text" style={{ background: ov.color || '#111827' }} />
+                            ) : (
+                              <img src={ov.dataUrl} alt="" />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="thumb-placeholder">P{idx + 1}</span>
+                    )}
+                    {pageOverlays.length > 0 && <span className="thumb-badge">{pageOverlays.length}</span>}
+                  </div>
+                  <span className="filmstrip-page-num">P{idx + 1}</span>
                 </div>
-                <span className="filmstrip-page-num">P{idx + 1}</span>
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="filmstrip-add"
-            onClick={handleAddBlankPage}
-            title="Add blank page"
-          >
-            <Plus size={15} />
-            <span>Add</span>
-          </button>
+              );
+            })}
+            <button
+              type="button"
+              className="filmstrip-add"
+              onClick={handleAddBlankPage}
+              title="Add blank page"
+            >
+              <Plus size={15} />
+              <span>Page</span>
+            </button>
+            <button
+              type="button"
+              className="filmstrip-add"
+              onClick={() => mergePdfInputRef.current?.click()}
+              title="Merge another PDF"
+            >
+              <FileUp size={14} />
+              <span>Merge</span>
+            </button>
+          </div>
+
+          <div className="filmstrip-actions" aria-label="Active page actions">
+            <span className="filmstrip-actions-label">Page {activePage + 1}</span>
+            <button
+              type="button"
+              className="icon-btn-xs"
+              onClick={() => handleMovePage(activePage, -1)}
+              disabled={activePage === 0}
+              title="Move page left"
+            >
+              <ArrowLeft size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn-xs"
+              onClick={() => handleMovePage(activePage, 1)}
+              disabled={activePage >= pageInfos.length - 1}
+              title="Move page right"
+            >
+              <ArrowRight size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn-xs"
+              onClick={() => handleRotatePage(activePage, 90)}
+              title="Rotate page 90°"
+            >
+              <RotateCw size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn-xs"
+              onClick={() => handleDuplicatePage(activePage)}
+              title="Duplicate page"
+            >
+              <Copy size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn-xs danger"
+              onClick={() => handleDeletePage(activePage)}
+              disabled={pageInfos.length <= 1}
+              title="Delete page"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
         </footer>
+      )}
+
+      {showExportModal && (
+        <div className="modal-backdrop" onClick={() => setShowExportModal(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>Export PDF</h3>
+              <button type="button" className="icon-btn" onClick={() => setShowExportModal(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <form
+              className="export-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleExportPdf({ directName: exportFilename, scope: exportScope });
+              }}
+            >
+              <label className="field-col">
+                <span>File name</span>
+                <div className="export-name-wrap">
+                  <input
+                    autoFocus
+                    type="text"
+                    className="input-sm"
+                    value={exportFilename}
+                    onChange={(e) => setExportFilename(e.target.value)}
+                    placeholder="document-stamped"
+                  />
+                  <span className="doc-title-ext">.pdf</span>
+                </div>
+              </label>
+
+              <div className="field-col">
+                <span>Pages to include</span>
+                <div className="pill-group export-scope-group">
+                  <button
+                    type="button"
+                    className={`pill-btn flex-1 ${exportScope === 'all' ? 'active' : ''}`}
+                    onClick={() => setExportScope('all')}
+                  >
+                    All {pageInfos.length} {pageInfos.length === 1 ? 'page' : 'pages'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`pill-btn flex-1 ${exportScope === 'current' ? 'active' : ''}`}
+                    onClick={() => setExportScope('current')}
+                  >
+                    Page {activePage + 1} only
+                  </button>
+                </div>
+              </div>
+
+              <div className="export-summary">
+                <ShieldCheck size={14} />
+                <span>
+                  {overlays.length} {overlays.length === 1 ? 'overlay' : 'overlays'} flattened locally in your browser.
+                </span>
+              </div>
+
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm flex-1"
+                  onClick={() => setShowExportModal(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm flex-1" disabled={isExporting}>
+                  <Download size={14} />
+                  {isExporting ? 'Exporting…' : 'Download PDF'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {showShortcuts && (
