@@ -72,6 +72,7 @@ import ColorPicker from './components/ColorPicker.jsx';
 import PdfChecker from './components/PdfChecker.jsx';
 import InvoiceEditorPanel from './components/InvoiceEditorPanel.jsx';
 import { QuickMergeModal, SplitPdfModal, WatermarkPdfModal } from './components/QuickPdfTools.jsx';
+import BusinessToolsModal, { BUSINESS_CALC_LIST } from './components/BusinessToolsModal.jsx';
 import { DOC_MODES, createDefaultInvoiceData, generateInvoicePdf } from './utils/invoicePdf.js';
 
 const LIBRARY_STORAGE_KEY = 'stamppress_library_v1';
@@ -200,6 +201,7 @@ export default function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showPdfChecker, setShowPdfChecker] = useState(false);
   const [activeQuickTool, setActiveQuickTool] = useState(null); // 'merge' | 'split' | 'watermark' | null
+  const [activeBizCalc, setActiveBizCalc] = useState(null);
   const [homeQuery, setHomeQuery] = useState('');
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFilename, setExportFilename] = useState('Untitled Document-stamped');
@@ -831,14 +833,15 @@ export default function App() {
       } else if (ds.mode === 'resize') {
         const dx = (ev.clientX - ds.startX) / ds.rectW;
         const dy = (ev.clientY - ds.startY) / ds.rectH;
-        const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-        const nextW = clamp(ds.orig.width + delta * 1.6, 0.05, 0.95);
+        const delta = ds.orig.type === 'text' ? dx : Math.abs(dx) > Math.abs(dy) ? dx : dy;
+        const nextW = clamp(ds.orig.width + delta * (ds.orig.type === 'text' ? 1.2 : 1.6), 0.08, 0.94);
         const pageAspect = ds.rectW / ds.rectH;
         const nextH =
           ds.orig.type === 'text'
             ? ds.orig.height
             : clamp((nextW / (ds.orig.aspectRatio || 1)) * pageAspect, 0.03, 0.92);
 
+        // Text boxes resize bounding width cleanly for natural line-wrapping (font size stays unchanged!)
         setOverlays((prev) =>
           prev.map((o) =>
             o.id === ds.id
@@ -846,9 +849,6 @@ export default function App() {
                   ...o,
                   width: nextW,
                   height: nextH,
-                  ...(o.type === 'text'
-                    ? { fontSizeRatio: clamp(ds.orig.fontSizeRatio * (nextW / ds.orig.width), 0.014, 0.09) }
-                    : {}),
                 }
               : o
           )
@@ -1093,7 +1093,13 @@ export default function App() {
       { id: 'receipt', icon: Receipt, title: 'Receipt Generator', desc: 'Confirm payments received and stamp PAID' },
       { id: 'po', icon: FilePlus2, title: 'Purchase Order', desc: 'Send formal item orders to suppliers' },
       { id: 'packing', icon: Package, title: 'Packing Slip', desc: 'List shipped items and quantities without prices' },
+      { id: 'proforma', icon: FileText, title: 'Proforma Invoice', desc: 'Preliminary invoice for quotes and customs' },
+      { id: 'credit', icon: Receipt, title: 'Credit Note', desc: 'Credit notes for refunds and invoice corrections' },
     ].filter((t) => !q || `${t.title} ${t.desc}`.toLowerCase().includes(q));
+
+    const calcTools = BUSINESS_CALC_LIST.filter(
+      (t) => !q || `${t.title} ${t.desc}`.toLowerCase().includes(q)
+    );
 
     const pdfTools = [
       { id: 'open', icon: Stamp, title: 'Stamp & Sign PDF', desc: 'Open a PDF to add stamps, signatures, or text', action: () => openPdfInputRef.current?.click() },
@@ -1256,7 +1262,30 @@ export default function App() {
             </section>
           )}
 
-          {docTools.length === 0 && pdfTools.length === 0 && (
+          {calcTools.length > 0 && (
+            <section className="landing-tools">
+              <div className="landing-section-head">
+                <h2>Business Calculators &amp; Utilities ({calcTools.length})</h2>
+              </div>
+              <div className="quick-tools-grid">
+                {calcTools.map((tool) => (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    className="quick-tool-card"
+                    onClick={() => setActiveBizCalc(tool.id)}
+                  >
+                    <div className="quick-tool-body">
+                      <strong>{tool.title}</strong>
+                      <span>{tool.desc}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {docTools.length === 0 && pdfTools.length === 0 && calcTools.length === 0 && (
             <div className="home-no-results">
               No tools match “{homeQuery}”.
             </div>
@@ -1272,6 +1301,20 @@ export default function App() {
         {activeQuickTool === 'merge' && <QuickMergeModal onClose={() => setActiveQuickTool(null)} />}
         {activeQuickTool === 'split' && <SplitPdfModal onClose={() => setActiveQuickTool(null)} />}
         {activeQuickTool === 'watermark' && <WatermarkPdfModal onClose={() => setActiveQuickTool(null)} />}
+        {activeBizCalc && (
+          <BusinessToolsModal
+            toolId={activeBizCalc}
+            onClose={() => setActiveBizCalc(null)}
+            onCreateInvoiceFromTimesheet={async (items) => {
+              const fresh = { ...createDefaultInvoiceData('invoice'), items };
+              setInvoiceData(fresh);
+              setIsInvoiceMode(true);
+              const bytes = await generateInvoicePdf(fresh);
+              await loadPdfDocument(bytes, 'Timesheet Invoice', true, []);
+              toast('Created invoice from timesheet');
+            }}
+          />
+        )}
 
         {isDraggingFile && (
           <div className="drop-overlay">
@@ -2132,7 +2175,15 @@ export default function App() {
                           fontSize: `${(item.fontSizeRatio || 0.028) * paperSize.width}px`,
                           color: item.color || '#111827',
                           fontWeight: item.bold ? 700 : 400,
-                          textAlign: item.align || 'center',
+                          fontStyle: item.italic ? 'italic' : 'normal',
+                          fontFamily:
+                            item.fontFamily === 'serif'
+                              ? '"Playfair Display", Georgia, serif'
+                              : item.fontFamily === 'mono'
+                                ? '"IBM Plex Mono", monospace'
+                                : '"Inter", system-ui, sans-serif',
+                          textAlign: item.align || 'left',
+                          lineHeight: item.lineHeight || 1.28,
                         }}
                         value={item.text}
                         onChange={(e) => updateSelected({ text: e.target.value })}
@@ -2145,7 +2196,15 @@ export default function App() {
                           fontSize: `${(item.fontSizeRatio || 0.028) * paperSize.width}px`,
                           color: item.color || '#111827',
                           fontWeight: item.bold ? 700 : 400,
-                          textAlign: item.align || 'center',
+                          fontStyle: item.italic ? 'italic' : 'normal',
+                          fontFamily:
+                            item.fontFamily === 'serif'
+                              ? '"Playfair Display", Georgia, serif'
+                              : item.fontFamily === 'mono'
+                                ? '"IBM Plex Mono", monospace'
+                                : '"Inter", system-ui, sans-serif',
+                          textAlign: item.align || 'left',
+                          lineHeight: item.lineHeight || 1.28,
                         }}
                       >
                         {item.text}
@@ -2358,11 +2417,74 @@ export default function App() {
                       <span>Text</span>
                       <textarea
                         className="textarea-sm"
-                        rows={2}
+                        rows={3}
                         value={selectedItem.text}
                         onChange={(e) => updateSelected({ text: e.target.value })}
                       />
                     </label>
+                    <label className="slider-row">
+                      <span>Size</span>
+                      <input
+                        type="range"
+                        min="0.014"
+                        max="0.08"
+                        step="0.002"
+                        value={selectedItem.fontSizeRatio || 0.028}
+                        onChange={(e) => updateSelected({ fontSizeRatio: Number(e.target.value) })}
+                      />
+                      <span className="mono-val">{Math.round((selectedItem.fontSizeRatio || 0.028) * 595)}pt</span>
+                    </label>
+                    <div className="field-row">
+                      <span>Font</span>
+                      <div className="pill-group">
+                        {[
+                          { id: 'sans', label: 'Sans' },
+                          { id: 'serif', label: 'Serif' },
+                          { id: 'mono', label: 'Mono' },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            className={`pill-btn ${(selectedItem.fontFamily || 'sans') === f.id ? 'active' : ''}`}
+                            onClick={() => updateSelected({ fontFamily: f.id }, true)}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="field-row">
+                      <span>Style</span>
+                      <div className="pill-group">
+                        <button
+                          type="button"
+                          className={`pill-btn ${selectedItem.bold ? 'active' : ''}`}
+                          onClick={() => updateSelected({ bold: !selectedItem.bold }, true)}
+                        >
+                          <strong>B</strong>
+                        </button>
+                        <button
+                          type="button"
+                          className={`pill-btn ${selectedItem.italic ? 'active' : ''}`}
+                          onClick={() => updateSelected({ italic: !selectedItem.italic }, true)}
+                        >
+                          <em>I</em>
+                        </button>
+                      </div>
+                      <div className="pill-group">
+                        {['left', 'center', 'right'].map((al) => (
+                          <button
+                            key={al}
+                            type="button"
+                            className={`pill-btn ${(selectedItem.align || 'left') === al ? 'active' : ''}`}
+                            onClick={() => updateSelected({ align: al }, true)}
+                            title={`Align ${al}`}
+                          >
+                            {al[0].toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="field-row">
                       <span>Color</span>
                       <ColorPicker

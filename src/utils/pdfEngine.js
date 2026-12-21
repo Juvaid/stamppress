@@ -301,12 +301,43 @@ export async function exportMergedPdf(pdfBytes, overlays, options = {}) {
     const opacity = item.opacity ?? 1;
 
     if (item.type === 'text') {
-      const font = item.bold ? helveticaBold : helvetica;
+      const fontFamily = item.fontFamily || 'sans';
+      let font = item.bold ? helveticaBold : helvetica;
+      if (fontFamily === 'serif') {
+        font = await doc.embedFont(item.bold ? StandardFonts.TimesRomanBold : item.italic ? StandardFonts.TimesRomanItalic : StandardFonts.TimesRoman);
+      } else if (fontFamily === 'mono') {
+        font = await doc.embedFont(item.bold ? StandardFonts.CourierBold : StandardFonts.Courier);
+      } else if (item.italic) {
+        font = await doc.embedFont(item.bold ? StandardFonts.HelveticaBoldOblique : StandardFonts.HelveticaOblique);
+      }
+
       const fontSize = Math.max(7, (item.fontSizeRatio || 0.028) * pageW);
-      const lines = (item.text || '').split('\n');
-      const lineHeight = fontSize * 1.25;
+      const rawLines = (item.text || '').split('\n');
+      const maxCharsWidth = Math.max(24, drawW - 8);
+      // Word-wrap each paragraph to match the resized text box width
+      const lines = [];
+      rawLines.forEach((para) => {
+        if (!para) {
+          lines.push('');
+          return;
+        }
+        const words = para.split(' ');
+        let current = '';
+        words.forEach((w) => {
+          const test = current ? `${current} ${w}` : w;
+          if (font.widthOfTextAtSize(test, fontSize) <= maxCharsWidth || !current) {
+            current = test;
+          } else {
+            lines.push(current);
+            current = w;
+          }
+        });
+        if (current) lines.push(current);
+      });
+
+      const lineHeight = fontSize * (item.lineHeight || 1.28);
       const totalH = lines.length * lineHeight;
-      const align = item.align || 'center';
+      const align = item.align || 'left';
 
       lines.forEach((line, idx) => {
         const lineW = font.widthOfTextAtSize(line, fontSize);
