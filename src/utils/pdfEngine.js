@@ -162,47 +162,91 @@ export async function getPdfPageInfo(pdfBytes) {
 
 /**
  * Renders a single PDF page to a canvas using pdfjs-dist.
+ * Uses a safe slice copy so the caller's buffer is never detached by the worker,
+ * and supports cancellation via AbortSignal-like { cancelled } flag.
  */
-export async function renderPdfPageToCanvas(pdfBytes, pageIndex, canvas, scale = 1.5) {
-  const dataCopy = new Uint8Array(pdfBytes);
+export async function renderPdfPageToCanvas(pdfBytes, pageIndex, canvas, scale = 1.5, token = null) {
+  const dataCopy = new Uint8Array(pdfBytes.byteLength);
+  dataCopy.set(pdfBytes);
+
   const loadingTask = pdfjsLib.getDocument({ data: dataCopy });
-  const pdf = await loadingTask.promise;
-  const page = await pdf.getPage(pageIndex + 1);
-  const viewport = page.getViewport({ scale });
+  let pdf = null;
+  let renderTask = null;
 
-  canvas.width = Math.floor(viewport.width);
-  canvas.height = Math.floor(viewport.height);
+  try {
+    pdf = await loadingTask.promise;
+    if (token?.cancelled) return null;
 
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const safeIdx = Math.max(0, Math.min(pageIndex, pdf.numPages - 1));
+    const page = await pdf.getPage(safeIdx + 1);
+    if (token?.cancelled) return null;
 
-  await page.render({ canvasContext: ctx, viewport }).promise;
-  await pdf.destroy();
-  return { width: viewport.width, height: viewport.height };
+    const viewport = page.getViewport({ scale });
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    renderTask = page.render({ canvasContext: ctx, viewport });
+    await renderTask.promise;
+    return { width: viewport.width, height: viewport.height };
+  } catch (err) {
+    if (err?.name === 'RenderingCancelledException' || token?.cancelled) {
+      return null;
+    }
+    throw err;
+  } finally {
+    if (renderTask) {
+      try { renderTask.cancel(); } catch { /* ignore */ }
+    }
+    if (pdf) {
+      try { await pdf.destroy(); } catch { /* ignore */ }
+    }
+  }
 }
 
 /**
- * Renders all PDF pages to thumbnail data URLs.
+ * Renders ONLY one page to a PNG data URL (fast for Watermark & Merge previews).
+ */
+export async function renderSinglePagePreview(pdfBytes, pageIndex = 0, scale = 0.7) {
+  const canvas = document.createElement('canvas');
+  const res = await renderPdfPageToCanvas(pdfBytes, pageIndex, canvas, scale);
+  if (!res) return null;
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * Renders all PDF pages to thumbnail data URLs using a single document parse.
  */
 export async function renderAllThumbnails(pdfBytes, thumbScale = 0.25) {
-  const dataCopy = new Uint8Array(pdfBytes);
+  const dataCopy = new Uint8Array(pdfBytes.byteLength);
+  dataCopy.set(pdfBytes);
+
   const loadingTask = pdfjsLib.getDocument({ data: dataCopy });
-  const pdf = await loadingTask.promise;
-  const thumbs = [];
-
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale: thumbScale });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    const ctx = canvas.getContext('2d');
-    await page.render({ canvasContext: ctx, viewport }).promise;
-    thumbs.push(canvas.toDataURL('image/png'));
+  let pdf = null;
+  try {
+    pdf = await loadingTask.promise;
+    const thumbs = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: thumbScale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      thumbs.push(canvas.toDataURL('image/png'));
+    }
+    return thumbs;
+  } finally {
+    if (pdf) {
+      try { await pdf.destroy(); } catch { /* ignore */ }
+    }
   }
-
-  await pdf.destroy();
-  return thumbs;
 }
 
 export async function appendPdfBytes(basePdfBytes, extraPdfBytes) {

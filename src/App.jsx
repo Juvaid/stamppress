@@ -449,7 +449,7 @@ export default function App() {
     [loadPdfDocument, toast]
   );
 
-  // Render active page to canvas cleanly
+  // Render active page to canvas cleanly with cancellation token
   useEffect(() => {
     if (!pdfBytes || !pdfCanvasRef.current) return;
     const currentInfo = pageInfos[activePage];
@@ -458,18 +458,22 @@ export default function App() {
     const baseWidth = 680 * zoom;
     const renderScale = (baseWidth / currentInfo.width) * Math.min(window.devicePixelRatio || 1, 2);
 
-    let cancelled = false;
-    renderPdfPageToCanvas(pdfBytes, activePage, pdfCanvasRef.current, renderScale).then(() => {
-      if (cancelled) return;
-      const aspect = currentInfo.height / currentInfo.width;
-      setPaperSize({
-        width: baseWidth,
-        height: baseWidth * aspect,
+    const token = { cancelled: false };
+    renderPdfPageToCanvas(pdfBytes, activePage, pdfCanvasRef.current, renderScale, token)
+      .then((res) => {
+        if (token.cancelled || !res) return;
+        const aspect = currentInfo.height / currentInfo.width;
+        setPaperSize({
+          width: baseWidth,
+          height: baseWidth * aspect,
+        });
+      })
+      .catch((err) => {
+        if (!token.cancelled) console.error('PDF render failed:', err);
       });
-    });
 
     return () => {
-      cancelled = true;
+      token.cancelled = true;
     };
   }, [pdfBytes, activePage, zoom, pageInfos]);
 

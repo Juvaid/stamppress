@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { ArrowDown, ArrowUp, Check, Download, Droplets, Layers, Scissors, Trash2, Upload, X } from 'lucide-react';
 import ColorPicker from './ColorPicker.jsx';
-import { renderAllThumbnails } from '../utils/pdfEngine.js';
+import { renderAllThumbnails, renderSinglePagePreview } from '../utils/pdfEngine.js';
 
 function downloadBytes(bytes, filename) {
   const blob = new Blob([bytes], { type: 'application/pdf' });
@@ -76,8 +76,7 @@ export function QuickMergeModal({ onClose }) {
         const doc = await PDFDocument.load(buf);
         let thumb = null;
         try {
-          const thumbs = await renderAllThumbnails(buf, 0.16);
-          thumb = thumbs[0] || null;
+          thumb = await renderSinglePagePreview(buf, 0, 0.22);
         } catch {
           thumb = null;
         }
@@ -299,6 +298,7 @@ export function SplitPdfModal({ onClose }) {
 export function WatermarkPdfModal({ onClose }) {
   const [pdf, setPdf] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
+  const [previewError, setPreviewError] = useState(null);
   const [text, setText] = useState('CONFIDENTIAL');
   const [color, setColor] = useState('#2563eb');
   const [opacity, setOpacity] = useState(0.24);
@@ -310,11 +310,15 @@ export function WatermarkPdfModal({ onClose }) {
   useEffect(() => {
     if (!pdf) return;
     let cancelled = false;
-    renderAllThumbnails(pdf.bytes, 0.7)
-      .then((th) => {
-        if (!cancelled) setPreviewUrl(th[0] || null);
+    setPreviewError(null);
+    setPreviewUrl(null);
+    renderSinglePagePreview(pdf.bytes, 0, 0.75)
+      .then((url) => {
+        if (!cancelled) setPreviewUrl(url);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) setPreviewError(String(err?.message || 'Could not render preview'));
+      });
     return () => {
       cancelled = true;
     };
@@ -382,7 +386,11 @@ export function WatermarkPdfModal({ onClose }) {
                 <img src={previewUrl} alt="Page 1 preview" className="qt-wm-base" />
               ) : (
                 <div className="qt-wm-placeholder">
-                  {pdf ? 'Rendering preview…' : 'Sample Page Preview'}
+                  {previewError
+                    ? `Preview error: ${previewError}`
+                    : pdf
+                      ? 'Rendering preview…'
+                      : 'Sample Page Preview'}
                 </div>
               )}
               <div
