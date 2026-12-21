@@ -63,6 +63,8 @@ import SignaturePad from './components/SignaturePad.jsx';
 import DatePicker from './components/DatePicker.jsx';
 import ColorPicker from './components/ColorPicker.jsx';
 import PdfChecker from './components/PdfChecker.jsx';
+import InvoiceEditorPanel from './components/InvoiceEditorPanel.jsx';
+import { createDefaultInvoiceData, generateInvoicePdf } from './utils/invoicePdf.js';
 
 const LIBRARY_STORAGE_KEY = 'stamppress_library_v1';
 const THEME_STORAGE_KEY = 'stamppress_theme_v1';
@@ -193,6 +195,8 @@ export default function App() {
   const [exportFilename, setExportFilename] = useState('Untitled Document-stamped');
   const [exportScope, setExportScope] = useState('all'); // 'all' | 'current'
   const [dateIso, setDateIso] = useState(isoFromToday);
+  const [isInvoiceMode, setIsInvoiceMode] = useState(false);
+  const [invoiceData, setInvoiceData] = useState(createDefaultInvoiceData);
   const [clipboardItem, setClipboardItem] = useState(null);
   const [theme, setTheme] = useState(() => {
     try {
@@ -342,12 +346,46 @@ export default function App() {
     renderAllThumbnails(bytes, 0.24).then(setThumbnails).catch(() => {});
   }, []);
 
+  // Live-regenerate invoice PDF whenever structured invoice form changes
+  useEffect(() => {
+    if (!isInvoiceMode || view !== 'editor') return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const bytes = await generateInvoicePdf(invoiceData);
+        if (cancelled) return;
+        const info = await getPdfPageInfo(bytes);
+        setPdfBytes(bytes);
+        setPageInfos(info.pages);
+        renderAllThumbnails(bytes, 0.24).then((th) => {
+          if (!cancelled) setThumbnails(th);
+        }).catch(() => {});
+      } catch (err) {
+        console.error(err);
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [isInvoiceMode, invoiceData, view]);
+
   const handleStartTemplate = useCallback(
     async (templateId, label) => {
+      if (templateId === 'invoice') {
+        const fresh = createDefaultInvoiceData();
+        setInvoiceData(fresh);
+        setIsInvoiceMode(true);
+        const bytes = await generateInvoicePdf(fresh);
+        await loadPdfDocument(bytes, label || 'Invoice', true, []);
+        toast('Invoice ready — edit details on the right panel');
+        return;
+      }
+      setIsInvoiceMode(false);
       const bytes = await createTemplatePdf(templateId);
       const initialOverlays = getTemplateInitialOverlays(templateId);
       await loadPdfDocument(bytes, label || templateId, true, initialOverlays);
-      toast(`Opened editable ${label || templateId}`);
+      toast(`Opened ${label || templateId}`);
     },
     [loadPdfDocument, toast]
   );
@@ -829,6 +867,7 @@ export default function App() {
   // File handlers
   const handleOpenPdfFile = async (file) => {
     if (!file) return;
+    setIsInvoiceMode(false);
     const buf = new Uint8Array(await file.arrayBuffer());
     await loadPdfDocument(buf, file.name, true);
     toast(`Opened ${file.name}`);
@@ -2175,7 +2214,7 @@ export default function App() {
         </main>
 
         {/* Right Inspector */}
-        <aside className="sidebar-right">
+        <aside className={`sidebar-right ${isInvoiceMode && !selectedItem ? 'sidebar-right-wide' : ''}`}>
           {selectedItem ? (
             <div className="inspector">
               <div className="inspector-head">
@@ -2352,6 +2391,8 @@ export default function App() {
                 </div>
               </div>
             </div>
+          ) : isInvoiceMode ? (
+            <InvoiceEditorPanel data={invoiceData} onChange={setInvoiceData} />
           ) : (
             <div className="inspector-empty">
               {currentPageOverlays.length > 0 && (

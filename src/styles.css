@@ -1811,6 +1811,88 @@ body,
   color: var(--text-muted);
 }
 
+/* Right-Side Invoice Builder Panel */
+.sidebar-right-wide {
+  width: 296px;
+}
+
+.inv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inv-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.inv-item-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inv-item-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inv-item-nums {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px;
+}
+
+.inv-num-field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.inv-tax-input {
+  width: 72px;
+  text-align: right;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.inv-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.inv-totals > div {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-total-final {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-strong);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.inv-total-final span:last-child {
+  color: var(--accent);
+}
+
 .drop-overlay-card {
   background: var(--bg-surface);
 }
