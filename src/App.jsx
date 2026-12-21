@@ -1084,53 +1084,36 @@ export default function App() {
         </header>
 
         <main className="landing-main">
-          <div className="landing-hero-split">
-            <div className="landing-hero-copy">
-              <span className="landing-eyebrow">Private browser-based PDF tool</span>
-              <h1>Stamp, sign, and finish PDFs in seconds.</h1>
-              <p className="landing-sub">
-                Open any PDF or start with an editable template. Add stamps, signatures, or text,
-                crop images, combine pages, and download — nothing ever leaves your device.
-              </p>
-
-              <div className="landing-cta-row">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  onClick={() => openPdfInputRef.current?.click()}
-                >
-                  <Upload size={16} /> Open a PDF
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-lg"
-                  onClick={() => handleStartTemplate('invoice', 'Invoice')}
-                >
-                  <FilePlus2 size={16} /> Start with an Invoice
-                </button>
-              </div>
-
-              <div className="landing-trust-line">
-                <span>Drag &amp; drop supported</span>
-                <span>•</span>
-                <span>No account required</span>
-                <span>•</span>
-                <span>Free to export</span>
-              </div>
+          <div className="home-top-row">
+            <div>
+              <h1>What do you want to do?</h1>
+              <p>Open a PDF, run a quick check, or start with an editable template.</p>
             </div>
-
-            <div className="landing-hero-media">
-              <img
-                src="./hero-desk.jpg"
-                alt="Clean white paper sheets beside a cobalt fountain pen and minimalist wood stamp on a stone desk"
-                className="landing-hero-img"
-              />
-              <div className="landing-hero-badge">
-                <ShieldCheck size={16} />
-                <span>Files stay on your computer</span>
-              </div>
-            </div>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => handleStartTemplate('blank-a4', 'Blank Document')}
+            >
+              <Plus size={14} /> New Blank PDF
+            </button>
           </div>
+
+          <button
+            type="button"
+            className="home-drop-bar"
+            onClick={() => openPdfInputRef.current?.click()}
+          >
+            <div className="home-drop-left">
+              <span className="home-drop-icon">
+                <Upload size={20} />
+              </span>
+              <div>
+                <strong>Open a PDF from your device</strong>
+                <span>Drop any PDF here or click to browse — files stay local</span>
+              </div>
+            </div>
+            <span className="btn btn-primary btn-sm">Choose PDF</span>
+          </button>
 
           <section className="landing-tools">
             <div className="landing-section-head">
@@ -1449,15 +1432,15 @@ export default function App() {
 
       {/* Main 3-Column Studio */}
       <div className="studio-body">
-        {/* Left Sidebar */}
+        {/* Left Sidebar: Stamp | Merge | Edit */}
         <aside className="sidebar-left">
-          <div className="tab-bar tab-bar-2">
+          <div className="tab-bar tab-bar-3">
             <button
               type="button"
-              className={`tab-btn ${leftTab !== 'insert' ? 'active' : ''}`}
+              className={`tab-btn ${leftTab === 'stamps' ? 'active' : ''}`}
               onClick={() => setLeftTab('stamps')}
             >
-              <Stamp size={14} /> Stamps
+              <Stamp size={14} /> Stamp
             </button>
             <button
               type="button"
@@ -1466,11 +1449,18 @@ export default function App() {
             >
               <ImagePlus size={14} /> Merge
             </button>
+            <button
+              type="button"
+              className={`tab-btn ${leftTab === 'edit' ? 'active' : ''}`}
+              onClick={() => setLeftTab('edit')}
+            >
+              <Type size={14} /> Edit
+            </button>
           </div>
 
           <div className="sidebar-scroll">
-            {/* STAMPS TAB */}
-            {leftTab !== 'insert' && (
+            {/* STAMP TAB */}
+            {leftTab === 'stamps' && (
               <div className="panel-stack">
                 {/* Custom Stamp Importer */}
                 <section className="panel-section">
@@ -1860,21 +1850,26 @@ export default function App() {
                     }
                   />
                 </section>
+              </div>
+            )}
 
+            {/* EDIT TAB */}
+            {leftTab === 'edit' && (
+              <div className="panel-stack">
                 <section className="panel-section">
                   <h3>
-                    <Type size={13} className="inline-icon" /> Add Text Label
+                    <Type size={13} className="inline-icon" /> Add Editable Text
                   </h3>
                   <textarea
                     className="textarea-sm"
                     rows={2}
                     value={textDraft}
                     onChange={(e) => setTextDraft(e.target.value)}
-                    placeholder="Enter text to place on page"
+                    placeholder="Type text to add to the page"
                   />
                   <div className="field-row">
                     <div className="color-dots">
-                      {['#111827', '#c81e1e', '#1e3a8a', '#166534'].map((c) => (
+                      {['#111827', '#2563eb', '#1e3a8a', '#166534', '#c81e1e'].map((c) => (
                         <button
                           key={c}
                           type="button"
@@ -1883,6 +1878,7 @@ export default function App() {
                           onClick={() => setTextColor(c)}
                         />
                       ))}
+                      <ColorPicker value={textColor} onChange={setTextColor} title="Custom text color" />
                     </div>
                     <label className="checkbox-row compact">
                       <input
@@ -1894,8 +1890,88 @@ export default function App() {
                     </label>
                   </div>
                   <button type="button" className="btn btn-primary btn-sm full-w" onClick={placeTextOverlay}>
-                    <Plus size={14} /> Insert Text Box
+                    <Plus size={14} /> Add Text Box
                   </button>
+                </section>
+
+                <section className="panel-section">
+                  <h3>Quick Text Blocks</h3>
+                  <div className="block-grid">
+                    {[
+                      { label: 'Heading', text: 'Document Heading', size: 0.036, bold: true, align: 'left' },
+                      { label: 'Date', text: formatStampDate(), size: 0.019, bold: false, align: 'left' },
+                      { label: 'Address', text: 'Name\nStreet Address\nCity, State ZIP', size: 0.017, bold: false, align: 'left' },
+                      { label: 'Note', text: 'Note: Add details here.', size: 0.017, bold: false, align: 'left' },
+                    ].map((blk) => (
+                      <button
+                        key={blk.label}
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => {
+                          const item = {
+                            id: uid('text'),
+                            type: 'text',
+                            label: blk.label,
+                            text: blk.text,
+                            color: '#111827',
+                            bold: blk.bold,
+                            align: blk.align,
+                            fontSizeRatio: blk.size,
+                            pageIndex: activePage,
+                            x: 0.42,
+                            y: 0.35,
+                            width: 0.44,
+                            height: 0.06,
+                            rotation: 0,
+                            opacity: 1,
+                            blendMode: 'normal',
+                          };
+                          commitOverlays((prev) => [...prev, item]);
+                          setSelectedId(item.id);
+                          toast(`Added ${blk.label} — double-click to edit`);
+                        }}
+                      >
+                        <Plus size={11} /> {blk.label}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="panel-section">
+                  <h3>On Page {activePage + 1} ({currentPageOverlays.length})</h3>
+                  {currentPageOverlays.length === 0 ? (
+                    <p className="hint-text">No text or stamps on this page yet.</p>
+                  ) : (
+                    <div className="layer-list">
+                      {currentPageOverlays.map((ov) => (
+                        <div
+                          key={ov.id}
+                          className="layer-row"
+                          onClick={() => {
+                            setSelectedId(ov.id);
+                            if (ov.type === 'text') setEditingTextId(ov.id);
+                          }}
+                          title="Click to select and edit"
+                        >
+                          <div className="layer-row-thumb">
+                            {ov.type === 'text' ? <Type size={12} /> : <img src={ov.dataUrl} alt="" />}
+                          </div>
+                          <span className="layer-row-label">{ov.label || ov.text || ov.type}</span>
+                          <button
+                            type="button"
+                            className="icon-btn-xs danger"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              commitOverlays((prev) => prev.filter((o) => o.id !== ov.id));
+                            }}
+                            title="Delete"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </section>
               </div>
             )}
@@ -2384,7 +2460,16 @@ export default function App() {
                             }}
                           >
                             {ov.type === 'text' ? (
-                              <div className="thumb-mini-text" style={{ background: ov.color || '#111827' }} />
+                              <div
+                                className="thumb-mini-text-real"
+                                style={{
+                                  color: ov.color || '#111827',
+                                  fontWeight: ov.bold ? 700 : 400,
+                                  textAlign: ov.align || 'center',
+                                }}
+                              >
+                                {ov.text?.split('\n')[0]}
+                              </div>
                             ) : (
                               <img src={ov.dataUrl} alt="" />
                             )}
